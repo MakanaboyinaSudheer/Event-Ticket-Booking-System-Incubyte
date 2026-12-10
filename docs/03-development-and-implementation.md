@@ -108,7 +108,7 @@ docs(readme): add My AI Usage section and test report
 
 ### Python (backend)
 
-- Formatter: Black. Linter: Ruff (with import sorting and pyflakes rules enabled).
+- Formatter and linter: Ruff (`ruff format` and `ruff check`, with import sorting and pyflakes rules enabled). Ruff's formatter replaces Black, which is blocked by the local Windows Application Control policy.
 - Type hints on all public functions. Type checking with `mypy --strict` on the `domain` and `services` packages.
 - Domain classes are plain dataclasses or frozen dataclasses. They do not inherit from ORM or framework classes.
 - Dependencies are passed in, never imported as globals. Services receive repositories, clock, and settings as arguments.
@@ -193,7 +193,7 @@ Every pull request is checked against this list before merging.
 | Check | Tool | When it runs | Blocks merge |
 |---|---|---|---|
 | Python lint | Ruff | Pre-commit, CI | Yes |
-| Python format | Black (check mode) | Pre-commit, CI | Yes |
+| Python format | Ruff formatter (check mode) | Pre-commit, CI | Yes |
 | Python types | mypy | CI | Yes on `domain` and `services` |
 | JS lint | ESLint | Pre-commit, CI | Yes |
 | JS format | Prettier (check mode) | Pre-commit, CI | Yes |

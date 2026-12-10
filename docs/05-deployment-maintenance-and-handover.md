@@ -86,7 +86,7 @@ The frontend build output is served by FastAPI under `/`, and API routes stay un
 ```
 push / pull request
    │
-   ├─ Lint and format (Ruff, Black, ESLint, Prettier)
+   ├─ Lint and format (Ruff, ESLint, Prettier)
    ├─ Type check (mypy on domain and services)
    ├─ Secret scan (gitleaks)
    ├─ Unit tests (pytest, Vitest)

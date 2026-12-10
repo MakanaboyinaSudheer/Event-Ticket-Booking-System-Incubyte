@@ -133,7 +133,7 @@ Identifiers: `TC-U` unit, `TC-A` authentication, `TC-E` events, `TC-B` bookings,
 | TC-U02 | Missing setting | Config without `JWT_SECRET` | Startup error naming `JWT_SECRET` |
 | TC-B01 | Zero tickets | `tickets = 0` | `INVALID_TICKET_COUNT` |
 | TC-B02 | Negative tickets | `tickets = -1` | `INVALID_TICKET_COUNT` |
-| TC-B03 | Fractional tickets | `tickets = 1.5` | `VALIDATION_ERROR` |
+| TC-B03 | Fractional tickets | `tickets = 1.5` | `INVALID_TICKET_COUNT` from the domain. If the HTTP schema rejects the value first, `VALIDATION_ERROR`. Both are acceptable. |
 | TC-B04 | More than available | 10 seats, request 11 | `SEATS_INSUFFICIENT`, seats unchanged |
 | TC-B05 | Total price | Unit 4500, tickets 3 | Total 13500, unit price stored as 4500 |
 | TC-B06 | Event started | `starts_at` = now | `EVENT_STARTED` |

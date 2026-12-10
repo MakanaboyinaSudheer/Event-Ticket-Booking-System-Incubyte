@@ -56,7 +56,7 @@ The dependency direction is one way: HTTP depends on services, services depend o
 | Database | MySQL 8 (InnoDB) | ADR-002 |
 | ORM and migrations | SQLAlchemy 2.0, Alembic | ADR-002 |
 | Cache and rate limits | Redis | ADR-005 |
-| Auth | JWT (PyJWT), passwords with bcrypt (passlib) | ADR-006 |
+| Auth | JWT (PyJWT), passwords with bcrypt (the `bcrypt` package used directly) | ADR-006 |
 | Frontend | React, Vite, JavaScript (JSX), Tailwind CSS, React Router, TanStack Query, React Hook Form | ADR-007 |
 | Testing | pytest, httpx, Vitest, Testing Library, MSW, optional Playwright | Document 4 |
 | Local infrastructure | Docker Compose | Document 3 |
