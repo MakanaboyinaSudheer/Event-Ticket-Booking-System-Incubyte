@@ -103,7 +103,7 @@ All tables use `BIGINT UNSIGNED` surrogate primary keys and UTC `DATETIME(6)` ti
 | venue | VARCHAR(200) | NOT NULL |
 | category | ENUM('concert','conference','sports','theatre') | NOT NULL |
 | starts_at | DATETIME(6) | NOT NULL, indexed |
-| price_cents | INT UNSIGNED | NOT NULL, `CHECK (price_cents >= 0)` |
+| price_cents | INT UNSIGNED | NOT NULL, `CHECK (price_cents > 0)` (BR-04: prices must be positive) |
 | total_seats | INT UNSIGNED | NOT NULL, `CHECK (total_seats >= 0)` |
 | seats_available | INT UNSIGNED | NOT NULL, `CHECK (seats_available <= total_seats)` |
 | created_at | DATETIME(6) | NOT NULL |
