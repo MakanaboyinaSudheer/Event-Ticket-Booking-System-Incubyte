@@ -1,0 +1,32 @@
+"""Typed domain errors.
+
+The HTTP layer maps each error to the response codes listed in document 2, section 2.5.
+Domain code raises these errors and never builds HTTP responses itself.
+"""
+
+
+class DomainError(Exception):
+    """Base class for all business-rule violations."""
+
+    code: str = "DOMAIN_ERROR"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+class InvalidTicketCountError(DomainError):
+    """BR-02: ticket count must be a whole number of at least 1."""
+
+    code = "INVALID_TICKET_COUNT"
+
+
+class SeatsInsufficientError(DomainError):
+    """BR-02: ticket count must not exceed seats available."""
+
+    code = "SEATS_INSUFFICIENT"
+
+    def __init__(self, requested: int, available: int) -> None:
+        super().__init__(f"Only {available} seat(s) left for this event.")
+        self.requested = requested
+        self.available = available
