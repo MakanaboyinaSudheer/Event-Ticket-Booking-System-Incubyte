@@ -21,6 +21,12 @@ class InvalidTicketCountError(DomainError):
     code = "INVALID_TICKET_COUNT"
 
 
+class EventStartedError(DomainError):
+    """BR-03: an event whose start time has passed cannot be booked (or cancelled, BR-06)."""
+
+    code = "EVENT_STARTED"
+
+
 class SeatsInsufficientError(DomainError):
     """BR-02: ticket count must not exceed seats available."""
 
