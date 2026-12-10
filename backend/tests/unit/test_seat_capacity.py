@@ -147,7 +147,7 @@ def test_invariants_hold_across_a_sequence_of_operations() -> None:
         lambda inv: inv.release(4),
         lambda inv: inv.change_total(8),
         lambda inv: inv.add_seats(5),
-        lambda inv: inv.change_total(3),
+        lambda inv: inv.change_total(6),  # exactly the 6 seats still booked (BR-12 boundary)
     ]
 
     for step in steps:

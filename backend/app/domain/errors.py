@@ -21,6 +21,32 @@ class InvalidTicketCountError(DomainError):
     code = "INVALID_TICKET_COUNT"
 
 
+class InvalidSeatCountError(DomainError):
+    """A seat count (reservation, release, or added seats) must be a whole number of at least 1."""
+
+    code = "VALIDATION_ERROR"
+
+
+class SeatInvariantError(DomainError):
+    """BR-10: seat state is inconsistent (available outside 0..total).
+
+    Indicates a defect, not bad input, so it is reported as an internal error.
+    """
+
+    code = "INTERNAL_ERROR"
+
+
+class SeatsBelowBookedError(DomainError):
+    """BR-12: capacity cannot be reduced below the number of seats already booked."""
+
+    code = "SEATS_BELOW_BOOKED"
+
+    def __init__(self, requested_total: int, booked: int) -> None:
+        super().__init__(f"Capacity cannot be below the {booked} seat(s) already booked.")
+        self.requested_total = requested_total
+        self.booked = booked
+
+
 class InvalidPriceError(DomainError):
     """BR-04: a price must be a whole number of cents greater than zero (ADR-003).
 
