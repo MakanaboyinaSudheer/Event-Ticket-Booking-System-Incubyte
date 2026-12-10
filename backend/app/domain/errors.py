@@ -56,6 +56,16 @@ class InvalidPriceError(DomainError):
     code = "VALIDATION_ERROR"
 
 
+class EventHasBookingsError(DomainError):
+    """BR-11: an event with confirmed bookings cannot be deleted."""
+
+    code = "EVENT_HAS_BOOKINGS"
+
+    def __init__(self, confirmed_booking_count: int) -> None:
+        super().__init__("This event has confirmed bookings and cannot be deleted.")
+        self.confirmed_booking_count = confirmed_booking_count
+
+
 class ForbiddenError(DomainError):
     """BR-05: only the user who made a booking can cancel it."""
 

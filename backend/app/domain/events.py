@@ -6,7 +6,7 @@ Pure functions. The current time comes from an injected Clock (ADR-009).
 from datetime import datetime
 
 from app.domain.clock import Clock
-from app.domain.errors import EventStartedError
+from app.domain.errors import EventHasBookingsError, EventStartedError
 
 
 def _require_aware(value: datetime, name: str) -> None:
@@ -36,3 +36,19 @@ def ensure_event_not_started(starts_at: datetime, clock: Clock) -> None:
 def ensure_event_is_bookable(starts_at: datetime, clock: Clock) -> None:
     """BR-03: an event can be booked only before it starts."""
     ensure_event_not_started(starts_at, clock)
+
+
+def ensure_event_can_be_deleted(confirmed_booking_count: int) -> None:
+    """BR-11: an event with confirmed bookings cannot be deleted.
+
+    The count is supplied by the service layer and includes confirmed bookings only.
+    Cancelled bookings no longer hold seats and do not block deletion.
+
+    Raises:
+        ValueError: the count is negative (a programming error).
+        EventHasBookingsError: at least one confirmed booking exists.
+    """
+    if confirmed_booking_count < 0:
+        raise ValueError("Confirmed booking count must be non-negative.")
+    if confirmed_booking_count > 0:
+        raise EventHasBookingsError(confirmed_booking_count)
