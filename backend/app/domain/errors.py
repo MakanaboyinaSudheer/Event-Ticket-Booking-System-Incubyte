@@ -21,6 +21,15 @@ class InvalidTicketCountError(DomainError):
     code = "INVALID_TICKET_COUNT"
 
 
+class InvalidPriceError(DomainError):
+    """BR-04: a price must be a whole number of cents greater than zero (ADR-003).
+
+    Mapped to VALIDATION_ERROR at the HTTP layer (document 2, section 2.5).
+    """
+
+    code = "VALIDATION_ERROR"
+
+
 class EventStartedError(DomainError):
     """BR-03: an event whose start time has passed cannot be booked (or cancelled, BR-06)."""
 
