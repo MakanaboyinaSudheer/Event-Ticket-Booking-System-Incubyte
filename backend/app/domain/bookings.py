@@ -4,9 +4,19 @@ Pure functions with no framework or database imports, so they can be tested
 without I/O (ADR-001, document 2, section 2.1).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
+from enum import Enum
 
-from app.domain.errors import InvalidPriceError, InvalidTicketCountError, SeatsInsufficientError
+from app.domain.clock import Clock
+from app.domain.errors import (
+    AlreadyCancelledError,
+    ForbiddenError,
+    InvalidPriceError,
+    InvalidTicketCountError,
+    SeatsInsufficientError,
+)
+from app.domain.events import ensure_event_not_started
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +28,36 @@ class BookingPrice:
 
     unit_price_cents: int
     total_cents: int
+
+
+class BookingStatus(Enum):
+    """BR-09: a booking is either confirmed or cancelled."""
+
+    CONFIRMED = "confirmed"
+    CANCELLED = "cancelled"
+
+
+@dataclass(frozen=True, slots=True)
+class BookingRecord:
+    """A booking as the domain sees it. Immutable; changes produce a new record."""
+
+    id: int
+    user_id: int
+    event_id: int
+    tickets: int
+    unit_price_cents: int
+    total_cents: int
+    status: BookingStatus
+    booked_at: datetime
+    cancelled_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class CancellationResult:
+    """Outcome of a successful cancellation: the new record and the seats to return (BR-07)."""
+
+    booking: BookingRecord
+    seats_returned: int
 
 
 def _require_ticket_quantity(tickets: object) -> int:
@@ -69,3 +109,36 @@ def price_booking(unit_price_cents: object, tickets: object) -> BookingPrice:
         unit_price_cents=unit_price_cents,
         total_cents=unit_price_cents * count,
     )
+
+
+def cancel_booking(
+    booking: BookingRecord,
+    requester_id: int,
+    event_starts_at: datetime,
+    clock: Clock,
+) -> CancellationResult:
+    """Cancel a booking under BR-05 to BR-08 and return the seats to release (BR-07).
+
+    Checks run in this order: ownership (BR-05), not already cancelled (BR-08), and the
+    event has not started (BR-06). The original record is never modified. A rejected
+    cancellation raises before anything is returned, so no partial state is produced.
+
+    Raises:
+        ForbiddenError: the requester did not make the booking.
+        AlreadyCancelledError: the booking is already cancelled.
+        EventStartedError: the event start time is not later than now.
+    """
+    if booking.user_id != requester_id:
+        raise ForbiddenError("Only the person who made this booking can cancel it.")
+
+    if booking.status is BookingStatus.CANCELLED:
+        raise AlreadyCancelledError("This booking has already been cancelled.")
+
+    ensure_event_not_started(event_starts_at, clock)
+
+    cancelled = replace(
+        booking,
+        status=BookingStatus.CANCELLED,
+        cancelled_at=clock.now(),
+    )
+    return CancellationResult(booking=cancelled, seats_returned=booking.tickets)

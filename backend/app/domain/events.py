@@ -15,10 +15,11 @@ def _require_aware(value: datetime, name: str) -> None:
         raise ValueError(f"{name} must be timezone-aware (UTC).")
 
 
-def ensure_event_is_bookable(starts_at: datetime, clock: Clock) -> None:
-    """BR-03: an event can be booked only while its start time is strictly in the future.
+def ensure_event_not_started(starts_at: datetime, clock: Clock) -> None:
+    """An event is open only while its start time is strictly later than the current time.
 
     A start time equal to the current time counts as started (document 2, section 2.6).
+    Used by booking (BR-03) and cancellation (BR-06).
 
     Raises:
         ValueError: starts_at or the clock's time is not timezone-aware.
@@ -30,3 +31,8 @@ def ensure_event_is_bookable(starts_at: datetime, clock: Clock) -> None:
 
     if starts_at <= now:
         raise EventStartedError("This event has already started.")
+
+
+def ensure_event_is_bookable(starts_at: datetime, clock: Clock) -> None:
+    """BR-03: an event can be booked only before it starts."""
+    ensure_event_not_started(starts_at, clock)

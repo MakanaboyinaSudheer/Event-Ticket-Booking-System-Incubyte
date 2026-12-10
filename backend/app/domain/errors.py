@@ -30,6 +30,18 @@ class InvalidPriceError(DomainError):
     code = "VALIDATION_ERROR"
 
 
+class ForbiddenError(DomainError):
+    """BR-05: only the user who made a booking can cancel it."""
+
+    code = "FORBIDDEN"
+
+
+class AlreadyCancelledError(DomainError):
+    """BR-08: a booking cannot be cancelled twice."""
+
+    code = "ALREADY_CANCELLED"
+
+
 class EventStartedError(DomainError):
     """BR-03: an event whose start time has passed cannot be booked (or cancelled, BR-06)."""
 

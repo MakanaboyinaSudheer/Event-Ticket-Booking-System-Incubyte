@@ -95,9 +95,7 @@ def test_cancellation_is_rejected_when_the_event_has_started() -> None:
     clock = FixedClock(EVENT_START)  # boundary: start equals now counts as started
 
     with pytest.raises(EventStartedError):
-        cancel_booking(
-            booking, requester_id=OWNER_ID, event_starts_at=EVENT_START, clock=clock
-        )
+        cancel_booking(booking, requester_id=OWNER_ID, event_starts_at=EVENT_START, clock=clock)
 
     assert booking.status is BookingStatus.CONFIRMED
 
