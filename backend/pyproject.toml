@@ -56,4 +56,4 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["app/domain"]  # add "app/services" when the service layer exists (phase P4)
+files = ["app/domain", "app/services"]

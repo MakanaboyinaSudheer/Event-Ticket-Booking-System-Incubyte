@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import router as auth_router
 from app.api.errors import register_exception_handlers
+from app.api.events import router as events_router
 from app.config import Settings, load_settings
 from app.domain.clock import Clock, SystemClock
 from app.infrastructure.database import (
@@ -67,6 +68,7 @@ def create_app(
 
     register_exception_handlers(application)
     application.include_router(auth_router)
+    application.include_router(events_router)
 
     @application.get("/api/health", tags=["system"])
     def health() -> JSONResponse:
