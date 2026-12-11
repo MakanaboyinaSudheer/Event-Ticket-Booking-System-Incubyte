@@ -6,11 +6,6 @@ import { AuthProvider } from "../auth/AuthContext.jsx";
 import { ToastProvider } from "../components/ToastContext.jsx";
 
 export function renderApp({ initialEntries = ["/"], session = null } = {}) {
-  sessionStorage.clear();
-  if (session) {
-    sessionStorage.setItem("ticket_auth_session", JSON.stringify(session));
-  }
-
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -18,10 +13,12 @@ export function renderApp({ initialEntries = ["/"], session = null } = {}) {
     },
   });
 
+  const initialUser = session ? session.user : null;
+
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={initialEntries}>
-        <AuthProvider>
+        <AuthProvider initialUser={initialUser}>
           <ToastProvider>
             <AppRoutes />
           </ToastProvider>

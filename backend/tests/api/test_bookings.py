@@ -37,7 +37,9 @@ def _create_user_and_login(
         json={"email": email, "password": "Password123"},
     )
     assert login.status_code == 200
-    return user_id, login.json()["access_token"]
+    token = str(login.json()["access_token"])
+    api_client.cookies.clear()
+    return user_id, token
 
 
 def _create_event(

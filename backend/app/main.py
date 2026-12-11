@@ -133,19 +133,22 @@ def create_app(
         if not request.url.path.startswith("/api/docs"):
             response.headers["Content-Security-Policy"] = _SPA_CSP
 
+        user_id = getattr(request.state, "user_id", None)
         request_logger.info(
-            "request_id=%s method=%s path=%s status=%s duration_ms=%s",
+            "request_id=%s method=%s path=%s status=%s duration_ms=%s user_id=%s",
             req_id,
             request.method,
             request.url.path,
             response.status_code,
             duration_ms,
+            user_id,
             extra={
                 "request_id": req_id,
                 "method": request.method,
                 "path": request.url.path,
                 "status": response.status_code,
                 "duration_ms": duration_ms,
+                "user_id": user_id,
             },
         )
         return response

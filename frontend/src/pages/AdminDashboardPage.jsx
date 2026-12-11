@@ -6,7 +6,6 @@ import {
   useDeleteEventMutation,
   useEventsQuery,
 } from "../api/events.js";
-import { useAuth } from "../auth/AuthContext.jsx";
 import Badge from "../components/Badge.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
@@ -18,11 +17,10 @@ import { useToast } from "../components/ToastContext.jsx";
 import { formatCurrency, formatDateTime } from "../utils/format.js";
 
 export default function AdminDashboardPage() {
-  const { token } = useAuth();
   const { showToast } = useToast();
   const { data, isLoading } = useEventsQuery({ page: 1, limit: 100 });
-  const deleteMutation = useDeleteEventMutation(token);
-  const addSeatsMutation = useAddSeatsMutation(token);
+  const deleteMutation = useDeleteEventMutation();
+  const addSeatsMutation = useAddSeatsMutation();
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [seatsTarget, setSeatsTarget] = useState(null);

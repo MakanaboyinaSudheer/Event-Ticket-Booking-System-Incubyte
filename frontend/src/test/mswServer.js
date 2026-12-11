@@ -123,17 +123,32 @@ export function buildMswHandlers(state) {
         );
       }
       const isAdmin = body.email === "admin@test.local";
+      const user = {
+        id: isAdmin ? 1 : 10,
+        name: isAdmin ? "Admin User" : "Regular User",
+        email: body.email,
+        role: isAdmin ? "admin" : "user",
+        created_at: new Date().toISOString(),
+      };
+      state.currentUser = user;
       return HttpResponse.json({
         access_token: isAdmin ? "admin-jwt" : "user-jwt",
         token_type: "bearer",
-        user: {
-          id: isAdmin ? 1 : 10,
-          name: isAdmin ? "Admin User" : "Regular User",
-          email: body.email,
-          role: isAdmin ? "admin" : "user",
-          created_at: new Date().toISOString(),
-        },
+        user,
       });
+    }),
+    http.get("/api/auth/me", () => {
+      if (!state.currentUser) {
+        return HttpResponse.json(
+          { error: { code: "UNAUTHENTICATED", message: "Authentication required." } },
+          { status: 401 },
+        );
+      }
+      return HttpResponse.json(state.currentUser);
+    }),
+    http.post("/api/auth/logout", () => {
+      state.currentUser = null;
+      return HttpResponse.json({ status: "ok" });
     }),
     http.post("/api/auth/register", async ({ request }) => {
       const body = await request.json();

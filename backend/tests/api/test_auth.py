@@ -162,3 +162,77 @@ def test_admin_guard_rejects_regular_user_and_allows_admin(
 
     with api_engine.begin() as conn:
         conn.execute(text("DELETE FROM users"))
+
+
+def test_cookie_auth_login_session_restore_csrf_and_logout(
+    api_client: TestClient,
+    api_engine: Engine,
+) -> None:
+    """Cookie auth sets HttpOnly + CSRF cookies, guards mutations, and logs out."""
+    api_client.post(
+        "/api/auth/register",
+        json={"name": "Cookie User", "email": "cookie@test.local", "password": "Password123"},
+    )
+
+    login_resp = api_client.post(
+        "/api/auth/login",
+        json={"email": "cookie@test.local", "password": "Password123"},
+    )
+    assert login_resp.status_code == 200
+    assert "access_token" in login_resp.cookies
+    assert "csrf_token" in login_resp.cookies
+    set_cookie_headers = login_resp.headers.get_list("set-cookie")
+    access_cookie_header = next(h for h in set_cookie_headers if h.startswith("access_token="))
+    assert "httponly" in access_cookie_header.lower()
+    assert "samesite=lax" in access_cookie_header.lower()
+
+    # Session restoration via cookie on GET /api/auth/me works without Authorization header
+    me_resp = api_client.get("/api/auth/me")
+    assert me_resp.status_code == 200
+    assert me_resp.json()["email"] == "cookie@test.local"
+
+    # Mutating request via cookie WITHOUT X-CSRF-Token is rejected with 403 FORBIDDEN
+    # First seed an event to test booking endpoint CSRF guard
+    session_factory = create_session_factory(api_engine)
+    from datetime import UTC, datetime, timedelta
+
+    from app.domain.records import EventCategory
+    from app.repositories.event_repository import EventRepository
+
+    with session_factory() as session:
+        ev = EventRepository(session).create(
+            event_code="CSRF-1",
+            name="CSRF Show",
+            venue="Hall",
+            category=EventCategory.CONCERT,
+            starts_at=datetime.now(UTC) + timedelta(days=5),
+            price_cents=2500,
+            total_seats=10,
+        )
+        session.commit()
+        ev_id = ev.id
+
+    csrf_missing = api_client.post(f"/api/events/{ev_id}/book", json={"tickets": 1})
+    assert csrf_missing.status_code == 403
+    assert csrf_missing.json()["error"]["code"] == "FORBIDDEN"
+
+    csrf_wrong = api_client.post(
+        f"/api/events/{ev_id}/book",
+        json={"tickets": 1},
+        headers={"X-CSRF-Token": "wrong-csrf-token"},
+    )
+    assert csrf_wrong.status_code == 403
+
+    csrf_token = login_resp.cookies["csrf_token"]
+    csrf_ok = api_client.post(
+        f"/api/events/{ev_id}/book",
+        json={"tickets": 1},
+        headers={"X-CSRF-Token": csrf_token},
+    )
+    assert csrf_ok.status_code == 201
+
+    # Logout with valid CSRF clears cookies so subsequent /me returns 401
+    logout_resp = api_client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf_token})
+    assert logout_resp.status_code == 200
+    after_logout = api_client.get("/api/auth/me")
+    assert after_logout.status_code == 401

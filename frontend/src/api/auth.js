@@ -1,6 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "./client.js";
 
+export function fetchCurrentUser() {
+  return apiRequest("/api/auth/me", { skipUnauthorizedHook: true });
+}
+
+export function logoutRequest() {
+  return apiRequest("/api/auth/logout", {
+    method: "POST",
+    skipUnauthorizedHook: true,
+  });
+}
+
 export function useLoginMutation() {
   return useMutation({
     mutationFn: ({ email, password }) =>

@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.api.dependencies import (
+    ACCESS_TOKEN_COOKIE,
+    CSRF_COOKIE,
     AdminUserDep,
     ClockDep,
     CurrentUserDep,
     RedisDep,
     SessionDep,
     SettingsDep,
+    verify_csrf_if_cookie_session,
 )
 from app.domain.records import UserRecord
 from app.repositories.user_repository import UserRepository
@@ -77,14 +81,52 @@ def register(payload: RegisterRequest, service: AuthServiceDep) -> UserResponse:
 
 
 @router.post("/login", response_model=LoginResponse, status_code=status.HTTP_200_OK)
-def login(payload: LoginRequest, service: AuthServiceDep) -> LoginResponse:
-    """Authenticate with email and password to receive a JWT access token."""
+def login(
+    payload: LoginRequest,
+    response: Response,
+    settings: SettingsDep,
+    service: AuthServiceDep,
+) -> LoginResponse:
+    """Authenticate with email and password, setting HttpOnly auth + CSRF cookies."""
     result = service.login(email=payload.email, password=payload.password)
+    is_prod = settings.app_env == "production"
+    max_age = settings.jwt_ttl_minutes * 60
+
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value=result.access_token,
+        httponly=True,
+        secure=is_prod,
+        samesite="lax",
+        max_age=max_age,
+        path="/",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE,
+        value=secrets.token_urlsafe(32),
+        httponly=False,
+        secure=is_prod,
+        samesite="lax",
+        max_age=max_age,
+        path="/",
+    )
     return LoginResponse(
         access_token=result.access_token,
         token_type="bearer",
         user=_to_user_response(result.user),
     )
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(verify_csrf_if_cookie_session)],
+)
+def logout(response: Response) -> dict[str, str]:
+    """Clear authentication and CSRF cookies."""
+    response.delete_cookie(key=ACCESS_TOKEN_COOKIE, path="/", samesite="lax")
+    response.delete_cookie(key=CSRF_COOKIE, path="/", samesite="lax")
+    return {"status": "ok"}
 
 
 @router.get("/me", response_model=UserResponse, status_code=status.HTTP_200_OK)

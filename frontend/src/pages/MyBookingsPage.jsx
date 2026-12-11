@@ -13,10 +13,10 @@ import { useToast } from "../components/ToastContext.jsx";
 import { formatCurrency, formatDateTime, isEventStarted } from "../utils/format.js";
 
 export default function MyBookingsPage() {
-  const { token } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
-  const { data, isLoading, isError, error } = useMyBookingsQuery(token);
-  const cancelMutation = useCancelBookingMutation(token);
+  const { data, isLoading, isError, error } = useMyBookingsQuery(isAuthenticated);
+  const cancelMutation = useCancelBookingMutation();
   const [confirmTarget, setConfirmTarget] = useState(null);
 
   const bookings = data?.items ?? [];

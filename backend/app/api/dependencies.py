@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import hmac
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends, Header, Request
+from fastapi import Cookie, Depends, Header, Request
 from redis import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -15,6 +16,11 @@ from app.domain.errors import ForbiddenError, UnauthenticatedError
 from app.domain.records import UserRecord, UserRole
 from app.repositories.user_repository import UserRepository
 from app.security.tokens import decode_access_token
+
+ACCESS_TOKEN_COOKIE = "access_token"
+CSRF_COOKIE = "csrf_token"
+CSRF_HEADER = "X-CSRF-Token"
+_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def get_settings(request: Request) -> Settings:
@@ -48,23 +54,53 @@ SessionDep = Annotated[Session, Depends(get_db_session)]
 RedisDep = Annotated[Redis | None, Depends(get_redis_client)]
 
 
+def verify_csrf_for_cookie(request: Request) -> None:
+    """Enforce double-submit CSRF validation on cookie-authenticated mutations."""
+    csrf_cookie = request.cookies.get(CSRF_COOKIE)
+    csrf_header = request.headers.get(CSRF_HEADER)
+    if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+        raise ForbiddenError("CSRF token missing or invalid.")
+
+
+def verify_csrf_if_cookie_session(request: Request) -> None:
+    """Protect cookie-backed logout requests against CSRF without blocking Bearer callers."""
+    has_auth_header = bool(request.headers.get("Authorization"))
+    if not has_auth_header and (
+        ACCESS_TOKEN_COOKIE in request.cookies or CSRF_COOKIE in request.cookies
+    ):
+        verify_csrf_for_cookie(request)
+
+
 def get_current_user(
+    request: Request,
     session: SessionDep,
     settings: SettingsDep,
     clock: ClockDep,
     authorization: Annotated[str | None, Header()] = None,
+    access_token_cookie: Annotated[str | None, Cookie(alias=ACCESS_TOKEN_COOKIE)] = None,
 ) -> UserRecord:
-    """Decode Bearer JWT and load the authenticated user."""
-    if not authorization:
+    """Authenticate via Authorization Bearer header or HttpOnly access_token cookie."""
+    used_cookie = False
+    if authorization:
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            raise UnauthenticatedError("Invalid authorization header.")
+        raw_token = token.strip()
+    elif access_token_cookie:
+        raw_token = access_token_cookie.strip()
+        used_cookie = True
+    else:
         raise UnauthenticatedError("Authentication token is required.")
-    scheme, _, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not token.strip():
-        raise UnauthenticatedError("Invalid authorization header.")
 
-    payload = decode_access_token(token.strip(), secret=settings.jwt_secret, clock=clock)
+    if used_cookie and request.method.upper() in _UNSAFE_METHODS:
+        verify_csrf_for_cookie(request)
+
+    payload = decode_access_token(raw_token, secret=settings.jwt_secret, clock=clock)
     user = UserRepository(session).get_by_id(payload.user_id)
     if user is None:
         raise UnauthenticatedError("Authenticated user no longer exists.")
+
+    request.state.user_id = user.id
     return user
 
 

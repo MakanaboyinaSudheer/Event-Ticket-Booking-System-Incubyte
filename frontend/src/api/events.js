@@ -58,22 +58,21 @@ export function useEventQuery(eventId) {
   });
 }
 
-export function useCreateEventMutation(token) {
+export function useCreateEventMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload) =>
-      apiRequest("/api/events", { method: "POST", body: payload, token }),
+    mutationFn: (payload) => apiRequest("/api/events", { method: "POST", body: payload }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["events"] });
     },
   });
 }
 
-export function useUpdateEventMutation(token) {
+export function useUpdateEventMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ eventId, payload }) =>
-      apiRequest(`/api/events/${eventId}`, { method: "PUT", body: payload, token }),
+      apiRequest(`/api/events/${eventId}`, { method: "PUT", body: payload }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["events"] });
       queryClient.invalidateQueries({ queryKey: ["event", String(variables.eventId)] });
@@ -81,25 +80,23 @@ export function useUpdateEventMutation(token) {
   });
 }
 
-export function useDeleteEventMutation(token) {
+export function useDeleteEventMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (eventId) =>
-      apiRequest(`/api/events/${eventId}`, { method: "DELETE", token }),
+    mutationFn: (eventId) => apiRequest(`/api/events/${eventId}`, { method: "DELETE" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["events"] });
     },
   });
 }
 
-export function useAddSeatsMutation(token) {
+export function useAddSeatsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ eventId, seats }) =>
       apiRequest(`/api/events/${eventId}/add-seats`, {
         method: "POST",
         body: { seats },
-        token,
       }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["events"] });

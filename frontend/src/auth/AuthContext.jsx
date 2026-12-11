@@ -6,54 +6,80 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { setUnauthorizedHandler } from "../api/client.js";
-
-const STORAGE_KEY = "ticket_auth_session";
-
-function loadInitialSession() {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return { token: null, user: null };
-    const parsed = JSON.parse(raw);
-    if (parsed?.token && parsed?.user) {
-      return { token: parsed.token, user: parsed.user };
-    }
-  } catch {
-    // Ignore corrupted storage entries
-  }
-  return { token: null, user: null };
-}
+import { fetchCurrentUser, logoutRequest } from "../api/auth.js";
+import { setActiveSession, setUnauthorizedHandler } from "../api/client.js";
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
+export function AuthProvider({ children, initialUser = undefined }) {
   const navigate = useNavigate();
-  const [session, setSessionState] = useState(loadInitialSession);
+  const queryClient = useQueryClient();
+  const [user, setUser] = useState(initialUser ?? null);
+  const [isInitializing, setIsInitializing] = useState(initialUser === undefined);
   const [sessionMessage, setSessionMessage] = useState(null);
 
+  useEffect(() => {
+    setActiveSession(Boolean(user));
+  }, [user]);
+
+  useEffect(() => {
+    if (initialUser !== undefined) {
+      return undefined;
+    }
+    let cancelled = false;
+    fetchCurrentUser()
+      .then((me) => {
+        if (!cancelled && me) {
+          setUser(me);
+          setActiveSession(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUser(null);
+          setActiveSession(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsInitializing(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialUser]);
+
   const setSession = useCallback((loginData) => {
-    const next = { token: loginData.access_token, user: loginData.user };
-    setSessionState(next);
+    setUser(loginData.user);
+    setActiveSession(true);
     setSessionMessage(null);
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   }, []);
 
-  const logout = useCallback(() => {
-    setSessionState({ token: null, user: null });
-    sessionStorage.removeItem(STORAGE_KEY);
-  }, []);
+  const logout = useCallback(async () => {
+    setUser(null);
+    setActiveSession(false);
+    queryClient.removeQueries({ queryKey: ["bookings"] });
+    try {
+      await logoutRequest();
+    } catch {
+      // Clear client state even if the cookie already expired
+    }
+  }, [queryClient]);
 
   const clearSessionMessage = useCallback(() => {
     setSessionMessage(null);
   }, []);
 
   const handleSessionExpired = useCallback(() => {
-    setSessionState({ token: null, user: null });
-    sessionStorage.removeItem(STORAGE_KEY);
+    setUser(null);
+    setActiveSession(false);
+    queryClient.removeQueries({ queryKey: ["bookings"] });
     setSessionMessage("Your session expired. Please log in again.");
     navigate("/login", { replace: true });
-  }, [navigate]);
+  }, [navigate, queryClient]);
 
   useEffect(() => {
     setUnauthorizedHandler(handleSessionExpired);
@@ -62,10 +88,10 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      token: session.token,
-      user: session.user,
-      isAuthenticated: Boolean(session.token && session.user),
-      isAdmin: session.user?.role === "admin",
+      user,
+      isAuthenticated: Boolean(user),
+      isAdmin: user?.role === "admin",
+      isInitializing,
       sessionMessage,
       setSession,
       logout,
@@ -73,7 +99,8 @@ export function AuthProvider({ children }) {
       handleSessionExpired,
     }),
     [
-      session,
+      user,
+      isInitializing,
       sessionMessage,
       setSession,
       logout,

@@ -1,22 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "./client.js";
 
-export function useMyBookingsQuery(token, { page = 1, limit = 20 } = {}) {
+export function useMyBookingsQuery(isAuthenticated, { page = 1, limit = 20 } = {}) {
   return useQuery({
     queryKey: ["bookings", "me", page, limit],
-    queryFn: () => apiRequest(`/api/bookings/me?page=${page}&limit=${limit}`, { token }),
-    enabled: Boolean(token),
+    queryFn: () => apiRequest(`/api/bookings/me?page=${page}&limit=${limit}`),
+    enabled: Boolean(isAuthenticated),
   });
 }
 
-export function useBookTicketsMutation(token) {
+export function useBookTicketsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ eventId, tickets, idempotencyKey }) =>
       apiRequest(`/api/events/${eventId}/book`, {
         method: "POST",
         body: { tickets },
-        token,
         headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
       }),
     onSuccess: (_data, variables) => {
@@ -27,13 +26,12 @@ export function useBookTicketsMutation(token) {
   });
 }
 
-export function useCancelBookingMutation(token) {
+export function useCancelBookingMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (bookingId) =>
       apiRequest(`/api/bookings/${bookingId}/cancel`, {
         method: "POST",
-        token,
       }),
     onMutate: async (bookingId) => {
       await queryClient.cancelQueries({ queryKey: ["bookings", "me"] });

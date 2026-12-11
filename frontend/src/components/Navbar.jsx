@@ -19,8 +19,8 @@ export default function Navbar() {
     document.documentElement.classList.toggle("dark", isDark);
   }, [isDark]);
 
-  function handleLogout() {
-    logout();
+  async function handleLogout() {
+    await logout();
     setMenuOpen(false);
     navigate("/");
   }

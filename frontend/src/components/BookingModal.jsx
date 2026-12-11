@@ -16,9 +16,9 @@ function createIdempotencyKey() {
 }
 
 export default function BookingModal({ event, isOpen, onClose }) {
-  const { isAuthenticated, token } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
-  const bookMutation = useBookTicketsMutation(token);
+  const bookMutation = useBookTicketsMutation();
 
   const maxSeats = Math.max(1, event?.seats_available ?? 1);
   const [tickets, setTickets] = useState(1);

@@ -1,5 +1,6 @@
 /**
- * Shared HTTP client for talking to /api endpoints on the same origin.
+ * Shared HTTP client for talking to /api endpoints on the same origin using
+ * HttpOnly authentication cookies and double-submit X-CSRF-Token protection.
  */
 
 export class ApiError extends Error {
@@ -12,22 +13,38 @@ export class ApiError extends Error {
   }
 }
 
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
 let unauthorizedHandler = null;
+let activeSession = false;
 
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
 
+export function setActiveSession(active) {
+  activeSession = Boolean(active);
+}
+
+export function getCookie(name) {
+  if (typeof document === "undefined" || !document.cookie) {
+    return null;
+  }
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
 export async function apiRequest(
   path,
-  {
-    method = "GET",
-    body = undefined,
-    token = null,
-    headers = {},
-    skipUnauthorizedHook = false,
-  } = {},
+  { method = "GET", body = undefined, headers = {}, skipUnauthorizedHook = false } = {},
 ) {
+  const upperMethod = method.toUpperCase();
   const requestHeaders = {
     Accept: "application/json",
     ...headers,
@@ -35,12 +52,16 @@ export async function apiRequest(
   if (body !== undefined) {
     requestHeaders["Content-Type"] = "application/json";
   }
-  if (token) {
-    requestHeaders.Authorization = `Bearer ${token}`;
+  if (MUTATING_METHODS.has(upperMethod) && !requestHeaders["X-CSRF-Token"]) {
+    const csrfToken = getCookie("csrf_token");
+    if (csrfToken) {
+      requestHeaders["X-CSRF-Token"] = csrfToken;
+    }
   }
 
   const response = await fetch(path, {
-    method,
+    method: upperMethod,
+    credentials: "include",
     headers: requestHeaders,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -69,7 +90,7 @@ export async function apiRequest(
     });
     if (
       response.status === 401 &&
-      token &&
+      activeSession &&
       !skipUnauthorizedHook &&
       unauthorizedHandler
     ) {

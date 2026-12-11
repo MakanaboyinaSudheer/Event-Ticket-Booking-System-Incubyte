@@ -7,7 +7,6 @@ import {
   useEventQuery,
   useUpdateEventMutation,
 } from "../api/events.js";
-import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import Input from "../components/Input.jsx";
@@ -18,13 +17,12 @@ import { fromDatetimeLocalValue, toDatetimeLocalValue } from "../utils/format.js
 export default function AdminEventFormPage() {
   const { id } = useParams();
   const isEditing = Boolean(id);
-  const { token } = useAuth();
   const navigate = useNavigate();
   const { showToast } = useToast();
 
   const { data: existingEvent, isLoading } = useEventQuery(id);
-  const createMutation = useCreateEventMutation(token);
-  const updateMutation = useUpdateEventMutation(token);
+  const createMutation = useCreateEventMutation();
+  const updateMutation = useUpdateEventMutation();
   const [serverError, setServerError] = useState(null);
 
   const {
