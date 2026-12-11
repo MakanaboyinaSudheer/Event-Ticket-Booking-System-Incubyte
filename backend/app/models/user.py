@@ -10,7 +10,7 @@ from sqlalchemy import String
 from sqlalchemy.dialects.mysql import BIGINT
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.domain.records import UserRole
+from app.domain.records import UserRole as UserRole
 from app.models.base import Base, UTCDateTime
 
 if TYPE_CHECKING:

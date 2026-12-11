@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any, cast
 
-from sqlalchemy import func, select, update
+from sqlalchemy import CursorResult, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -195,7 +196,7 @@ class EventRepository:
                 updated_at=datetime.now(UTC),
             )
         )
-        result = self._session.execute(stmt)
+        result = cast(CursorResult[Any], self._session.execute(stmt))
         if (result.rowcount or 0) == 0:
             return None
         return self.get_by_id(event_id)
@@ -214,7 +215,7 @@ class EventRepository:
                 updated_at=datetime.now(UTC),
             )
         )
-        result = self._session.execute(stmt)
+        result = cast(CursorResult[Any], self._session.execute(stmt))
         return (result.rowcount or 0) == 1
 
     def release_seats_atomic(self, *, event_id: int, tickets: int) -> bool:
@@ -230,5 +231,5 @@ class EventRepository:
                 updated_at=datetime.now(UTC),
             )
         )
-        result = self._session.execute(stmt)
+        result = cast(CursorResult[Any], self._session.execute(stmt))
         return (result.rowcount or 0) == 1

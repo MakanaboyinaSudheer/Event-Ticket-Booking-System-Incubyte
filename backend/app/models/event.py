@@ -10,7 +10,7 @@ from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.mysql import BIGINT, INTEGER
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.domain.records import EventCategory
+from app.domain.records import EventCategory as EventCategory
 from app.models.base import Base, UTCDateTime
 
 if TYPE_CHECKING:

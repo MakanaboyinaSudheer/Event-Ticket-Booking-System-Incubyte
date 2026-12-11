@@ -6,7 +6,9 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
+
+_UNSET = object()
 
 AppEnv = Literal["development", "test", "production"]
 _VALID_APP_ENVS: tuple[str, ...] = ("development", "test", "production")
@@ -82,17 +84,19 @@ def _parse_positive_int(source: Mapping[str, str], name: str, default: int) -> i
 def load_settings(
     *,
     environ: Mapping[str, str] | None = None,
-    env_file: str | Path | None = ...,  # type: ignore[assignment]
+    env_file: str | Path | object | None = _UNSET,
 ) -> Settings:
     """Load and validate configuration from environment variables and optional `.env` file."""
     merged: dict[str, str] = {}
     resolved_env_file: Path | None
-    if env_file is ...:
+    if env_file is _UNSET:
         resolved_env_file = find_default_env_file()
     elif env_file is None:
         resolved_env_file = None
-    else:
+    elif isinstance(env_file, (str, Path)):
         resolved_env_file = Path(env_file)
+    else:
+        raise TypeError("env_file must be a path string, Path, or None.")
 
     if resolved_env_file is not None and resolved_env_file.is_file():
         merged.update(_parse_env_file(resolved_env_file))
@@ -105,7 +109,7 @@ def load_settings(
         raise ConfigurationError(
             f"Invalid APP_ENV: {app_env_raw!r}. Expected one of {_VALID_APP_ENVS}."
         )
-    app_env: AppEnv = app_env_raw  # type: ignore[assignment]
+    app_env = cast(AppEnv, app_env_raw)
 
     database_url = _require_non_empty(merged, "DATABASE_URL")
     redis_url = _require_non_empty(merged, "REDIS_URL")
