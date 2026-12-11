@@ -10,4 +10,4 @@ Rules:
 - Credentials, personal information, and local file paths may be redacted.
 - If a tool cannot export its history, paste a complete copy of each conversation into a file here and name the tool in the file name.
 
-Tools used so far: Claude Code (Claude Haiku 5.5).
+Tools used so far: Claude Code (Claude Haiku 5.5), Antigravity (Gemini).

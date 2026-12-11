@@ -4,7 +4,7 @@
 
 This document defines how the system is tested, what the tests prove, and how defects are recorded and resolved. It maps every business rule and functional requirement to test cases, so a reviewer can check coverage against the requirements.
 
-**Status:** Backend test cases for P0–P5 are implemented and passing; P6–P8 frontend, E2E, and non-functional hardening tests remain pending. Results below reflect the latest verified run on 2026-12-11.
+**Status:** Phases P0–P8 tests (unit, integration, API, concurrency, performance, frontend MSW, `axe-core` accessibility, and local Playwright E2E) are implemented and passing as of 2026-12-11. Live production smoke/E2E runs remain pending live Render deployment.
 
 ## 4.2 Quality objectives
 
@@ -318,17 +318,17 @@ This section is filled in when the suite runs. Every value below is a placeholde
 | Measure | Result |
 |---|---|
 | Date of run | 2026-12-11 |
-| Commit | `d1cbb1f` (+ service edge-case unit tests) |
+| Commit | `12dee95` (P0–P8 complete) |
 | Unit tests | 87 passed (domain, config, security, services) |
-| Integration tests | 10 passed (migrations, schema constraints, repositories, 20-run concurrency) |
-| API tests | 18 passed (health, auth, events, bookings) |
-| Frontend tests | 1 passed (scaffold shell; P6 screens pending) |
-| End-to-end tests | *Not yet run (P6/P8)* |
-| Backend line coverage | 93.26% branch+line (`1256` stmts, `93.26%` total; target 85%) |
-| Domain and services coverage | Domain 100%, Services 92–94% (branch+line) |
-| Frontend line coverage | *Pending P6* (target 75%) |
+| Integration tests | 11 passed (migrations, schema constraints, repositories, seed, 20-run concurrency) |
+| API tests | 22 passed (health, auth, events, bookings, hardening, 1,000-event benchmark) |
+| Frontend tests | 18 passed (UI components, auth context, MSW flows, `axe-core` audits) |
+| End-to-end tests | 2 passed locally (`TC-E2E01`–`TC-E2E04`, `TC-F10` against FastAPI + MySQL + Redis) |
+| Backend line coverage | 91.98% branch+line (`1413` stmts; target 85%) |
+| Domain and services coverage | Domain 100%, Services 92–94% branch+line |
+| Frontend line coverage | 84.02% (target 75%) |
 | Concurrency test (20 runs) | Passed (0 oversold across 20 barrier runs) |
-| Accessibility violations (critical and serious) | *Pending P6/P7* (target 0) |
+| Accessibility violations (critical and serious) | 0 (`axe-core` automated audit across all pages) |
 | Open S1 or S2 defects | 0 |
 
 ### How to produce the report

@@ -1,0 +1,12 @@
+.git
+.venv
+node_modules
+frontend/dist
+frontend/coverage
+frontend/playwright-report
+frontend/test-results
+backend/.pytest_cache
+backend/.mypy_cache
+backend/.ruff_cache
+.env
+*.bundle
