@@ -94,7 +94,7 @@ test.describe("End-to-end user and admin journeys (TC-E2E01 to TC-E2E04, TC-F10)
 
     // Logout clears HttpOnly cookie session
     await page.getByRole("button", { name: /log out/i }).click();
-    await expect(page.getByRole("link", { name: /sign in/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /log in/i })).toBeVisible();
   });
 
   test("TC-E2E03 & TC-E2E04: admin creates event, adds seats, user books it, admin deletes unused event", async ({
