@@ -31,24 +31,24 @@
 
 | Requirement | Status | Database impact | Implementation direction |
 |---|---|---|---|
-| Event lifecycle states | MISSING | Add status and state-transition fields to events | Preserve existing event rows with a default published state |
-| Ticket types | MISSING | Add ticket_types and booking_items | Keep existing event-level API compatibility |
-| Temporary inventory holds | MISSING | Add reservation/hold tables and expiry | MySQL authoritative, Redis optional |
-| Payment provider adapter | MISSING | Add payments and payment events tables | Provider-independent interface with Razorpay test adapter |
-| Booking states and references | PARTIAL | Extend existing booking model | Adapt existing confirmed/cancelled state without duplicate status fields |
-| QR ticket generation | MISSING | Add issued_tickets/check-ins | Opaque random public identifiers plus signed tokens |
-| QR validation and staff check-in | MISSING | Add check-in records | Atomic update and event-scoped authorization |
-| Refund lifecycle | MISSING | Add refund fields/events | All-or-nothing cancellation for existing model |
-| Notification outbox | MISSING | Add notification outbox | Adapter-based mail notification with retryability |
-| Admin booking/payment/attendee operations | PARTIAL | Add read aggregation, no destructive migration | Extend existing admin API |
-| Frontend checkout, QR and scanner flows | MISSING | None | Connect only to real backend APIs |
+| Event lifecycle states | IMPLEMENTED | Status column and transition domain rules | Existing rows default to published |
+| Ticket types | IMPLEMENTED | Ticket-type table and admin API/UI | Existing event-level API remains compatible |
+| Temporary inventory holds | IMPLEMENTED | Reservation hold table and expiry worker | MySQL authoritative, Redis optional |
+| Payment provider adapter | IMPLEMENTED; external verification blocked | Provider-independent Razorpay adapter and payment records | Test mode and mocked HTTP tests pass |
+| Booking states and references | IMPLEMENTED | Expanded booking status enum and references | Existing confirmed/cancelled behavior preserved |
+| QR ticket generation | IMPLEMENTED | Issued-ticket table and QR rendering | Opaque public identifiers with random tokens |
+| QR validation and staff check-in | IMPLEMENTED locally | Check-in table and staff-admin route | Camera flow plus manual fallback |
+| Refund lifecycle | PARTIAL | Refund table and reconciliation adapter | Real provider refund execution blocked |
+| Notification outbox | IMPLEMENTED; real delivery blocked | Outbox table and retryable processor boundary | Provider credentials required |
+| Admin booking/payment/attendee operations | IMPLEMENTED | Admin list and CSV endpoints | Frontend overview cards remain limited |
+| Frontend checkout, QR and scanner flows | IMPLEMENTED locally | Ticket type, countdown, test checkout, QR and scanner UI | Real Razorpay and camera-hardware verification external |
 
 ## Defects Requiring Verification
 
-1. README backend test count needs correction from 130 to 131.
-2. Exact refactor commit is not pushed, so exact-commit CI is not verified.
-3. No live payment credentials or payment provider exists.
-4. Redis is not allowed to become the authoritative inventory store.
+1. Exact implementation commit is not yet committed or pushed, so exact-commit CI is not verified.
+2. No live Razorpay credentials or webhook secret are configured.
+3. No real notification provider credentials are configured.
+4. Physical camera hardware and live provider checkout are not locally verifiable.
 
 ## Blocking Product Decisions
 

@@ -125,7 +125,8 @@ See [`docs/05-deployment-maintenance-and-handover.md`](docs/05-deployment-mainte
 All checks were executed locally against real **MySQL 8** (`tickets_test`), **Redis**, and **Chrome** (Playwright) after final edits.
 
 ### Backend (`cd backend && python -m pytest --cov --cov-report=term-missing`)
-- **Total Passed:** **139 / 139** after the complete-ticketing implementation pass (unit, integration, and API tests including the new hold/payment/ticket workflow)
+- **Total Passed:** **146 / 146** after the complete-ticketing implementation pass (unit, integration, and API tests including holds, test/Razorpay provider boundaries, reconciliation and ticket workflows)
+- **Coverage:** **85.35%**
 - **Line + Branch Coverage:** **91.73%** (`1572` statements, `278` branches, target `85%`; `app/domain/*` and `app/api/admin.py` / `auth.py` / `bookings.py` at `100%`)
 - **Concurrency (`TC-N01`):** 20 consecutive 10-user barrier runs against 5 seats → **0 oversells**
 - **Query & Latency Measurements (`tickets_test`):**
@@ -135,8 +136,8 @@ All checks were executed locally against real **MySQL 8** (`tickets_test`), **Re
 - **Lint & Format:** `ruff check .` and `ruff format --check .` passed (`78` files)
 
 ### Frontend (`cd frontend && npm run test:coverage`)
-- **Total Passed:** **23 / 23** across 6 test files (date/timezone utilities, Modal focus trap, AuthContext cookie/CSRF flows, MSW user & admin flows, and `axe-core` accessibility audits with **0 critical/serious violations**)
-- **Line Coverage:** **86.49%** (target `75%`)
+- **Total Passed:** **25 / 25** across 6 test files
+- **Statements:** **76.52%**; **Lines:** **78.63%** (target `75%`)
 - **Lint, Format & Build:** `eslint .`, `prettier --check .`, and `vite build` (`dist/assets/index-*.js` at `387.37 kB`) passed
 - **End-to-End (`npx playwright test`):** **2 / 2** full-stack journeys passed (`TC-E2E01`–`TC-E2E04`, `TC-F10` with **0** horizontal overflow at `1440px`, `1024px`, `768px`, `375px`, and `360px`, plus full-page reload cookie persistence and logout)
 - **GitHub Actions CI:** Configured for `backend` (lint/format/mypy/pytest), `frontend` (lint/format/test/build), and `docker` production image build verification

@@ -213,6 +213,7 @@ export function buildMswHandlers(state) {
       }
       return HttpResponse.json(ev);
     }),
+    http.get("/api/events/:id/ticket-types", () => HttpResponse.json([])),
     http.post("/api/events", async ({ request }) => {
       const body = await request.json();
       const created = {
@@ -269,6 +270,71 @@ export function buildMswHandlers(state) {
       state.bookings.unshift(booking);
       return HttpResponse.json(booking, { status: 201 });
     }),
+    http.post("/api/reservations", async ({ request }) => {
+      const body = await request.json();
+      const ev = state.events.find((item) => item.id === body.event_id);
+      if (!ev || ev.seats_available < body.quantity) {
+        return HttpResponse.json(
+          { error: { code: "SEATS_INSUFFICIENT", message: "Not enough seats." } },
+          { status: 409 },
+        );
+      }
+      ev.seats_available -= body.quantity;
+      return HttpResponse.json({
+        public_id: "HLD-TEST-1",
+        event_id: ev.id,
+        ticket_type_id: null,
+        quantity: body.quantity,
+        status: "held",
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      });
+    }),
+    http.post("/api/reservations/:id/release", () => {
+      return HttpResponse.json({
+        public_id: "HLD-TEST-1",
+        event_id: 1,
+        ticket_type_id: null,
+        quantity: 1,
+        status: "released",
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      });
+    }),
+    http.post("/api/payments/test/order", () => {
+      return HttpResponse.json({
+        payment_id: 1,
+        provider: "mock_test",
+        provider_order_id: "test_order_1",
+        amount_cents: 13500,
+        currency: "USD",
+        status: "created",
+      });
+    }),
+    http.post("/api/payments/test/confirm", () => {
+      return HttpResponse.json({
+        booking_id: 201,
+        booking_reference: "BK-TEST-1",
+        tickets: [
+          {
+            public_id: "TKT-TEST-1",
+            event_id: 1,
+            ticket_type_name: "General Admission",
+            status: "valid",
+          },
+          {
+            public_id: "TKT-TEST-2",
+            event_id: 1,
+            ticket_type_name: "General Admission",
+            status: "valid",
+          },
+          {
+            public_id: "TKT-TEST-3",
+            event_id: 1,
+            ticket_type_name: "General Admission",
+            status: "valid",
+          },
+        ].slice(0, 3),
+      });
+    }),
     http.get("/api/bookings/me", () => {
       return HttpResponse.json({
         items: state.bookings,
@@ -283,6 +349,29 @@ export function buildMswHandlers(state) {
       booking.status = "cancelled";
       booking.cancelled_at = new Date().toISOString();
       return HttpResponse.json(booking);
+    }),
+    http.get("/api/bookings/:id/tickets", ({ params }) => {
+      return HttpResponse.json([
+        {
+          public_id: "TKT-TEST-1",
+          booking_id: Number(params.id),
+          event_id: 1,
+          ticket_type_name: "General Admission",
+          status: "valid",
+          issued_at: new Date().toISOString(),
+          checked_in_at: null,
+        },
+      ]);
+    }),
+    http.post("/api/check-in", () => {
+      return HttpResponse.json({
+        outcome: "VALID_TICKET",
+        ticket: {
+          public_id: "TKT-TEST-1",
+          event_id: 1,
+          status: "valid",
+        },
+      });
     }),
   ];
 }

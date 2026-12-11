@@ -16,16 +16,18 @@ production deployment and exact-commit GitHub Actions verification remain extern
 
 - Ruff: passed.
 - Ruff format: passed.
-- Backend pytest: 139 passed.
-- Backend coverage: 86.82%.
-- Frontend Vitest: 23 passed.
-- Frontend statements: 81.12%; lines: 83%.
+- Backend pytest: 146 passed.
+- Backend coverage: 85.35%.
+- Frontend Vitest: 25 passed.
+- Frontend statements: 76.52%; lines: 78.63%.
 - Frontend ESLint: passed.
 - Prettier: passed.
 - Vite production build: passed.
 - Playwright: 2 passed.
 - Docker build: passed.
 - Docker startup and `/api/health`: passed.
+- Razorpay adapter unit and mock HTTP tests: passed.
+- Frontend checkout, QR and scanner component coverage: added.
 - Alembic migration head: `0003_ticketing`.
 - MySQL concurrency and migration integration: passed.
 - mypy strict: blocked locally by Windows Application Control.
@@ -57,8 +59,8 @@ production deployment and exact-commit GitHub Actions verification remain extern
 
 ## Known Limitations
 
-- Camera QR scanning is not implemented; the scanner page accepts an opaque ticket reference.
-- Checkout UI does not yet drive the test checkout endpoints directly.
+- Camera QR scanning is implemented using `BarcodeDetector` plus manual fallback where camera APIs are unavailable.
+- The test-mode checkout flow is connected; Razorpay credentials remain required for real checkout.
 - Real payment providers have not been invented or simulated as successful.
 - Notification outbox processor does not claim delivery when no provider is configured.
 - Partial cancellation is intentionally unsupported; cancellation remains all-or-nothing.

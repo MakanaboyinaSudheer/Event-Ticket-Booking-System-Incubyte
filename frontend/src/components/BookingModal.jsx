@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Minus, Plus } from "lucide-react";
 import { listTicketTypes } from "../api/events.js";
@@ -17,6 +18,7 @@ import { useToast } from "./ToastContext.jsx";
 export default function BookingModal({ event, isOpen, onClose }) {
   const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
   const [ticketTypes, setTicketTypes] = useState([]);
   const [selectedTypeId, setSelectedTypeId] = useState("");
   const [tickets, setTickets] = useState(1);
@@ -115,6 +117,10 @@ export default function BookingModal({ event, isOpen, onClose }) {
       showToast(`Booked ${tickets} ticket(s) for ${event.name}!`, "success");
       setHold({ ...hold, status: "confirmed" });
       setPaymentOrder(null);
+      queryClient.invalidateQueries({ queryKey: ["events"] });
+      queryClient.invalidateQueries({ queryKey: ["event", String(event.id)] });
+      queryClient.invalidateQueries({ queryKey: ["bookings", "me"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard-stats"] });
       onClose();
       if (result.booking_id) {
         window.dispatchEvent(

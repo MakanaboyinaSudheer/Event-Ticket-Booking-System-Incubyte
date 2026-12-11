@@ -69,7 +69,11 @@ describe("Events catalogue and booking flows (TC-F01 to TC-F03, TC-F12)", () => 
     expect(qtyInput).toHaveValue(3);
     expect(incBtn).toBeDisabled();
 
-    await user.click(within(dialog).getByRole("button", { name: /confirm booking/i }));
+    await user.click(within(dialog).getByRole("button", { name: /reserve tickets/i }));
+    await within(dialog).findByText(/reservation held/i);
+    await user.click(
+      within(dialog).getByRole("button", { name: /confirm test payment/i }),
+    );
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -177,6 +181,23 @@ describe("Admin navigation, validation, delete confirmation, and add seats (TC-F
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /admin studio/i })).toBeInTheDocument();
+    });
+  });
+
+  describe("Issued tickets and QR scanner", () => {
+    it("renders a QR ticket reference and print control", async () => {
+      renderApp({ initialEntries: ["/tickets/101"], session: USER_SESSION });
+      expect(await screen.findByText("TKT-TEST-1")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /print ticket/i })).toBeInTheDocument();
+    });
+
+    it("allows admin to manually validate a ticket reference", async () => {
+      const user = userEvent.setup();
+      renderApp({ initialEntries: ["/admin/scanner"], session: ADMIN_SESSION });
+      await user.type(screen.getByLabelText(/event id/i), "1");
+      await user.type(screen.getByLabelText(/ticket reference/i), "TKT-TEST-1");
+      await user.click(screen.getByRole("button", { name: /validate ticket/i }));
+      expect(await screen.findByText("VALID_TICKET")).toBeInTheDocument();
     });
   });
 });

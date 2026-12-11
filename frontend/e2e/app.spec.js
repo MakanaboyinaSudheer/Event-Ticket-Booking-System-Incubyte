@@ -69,6 +69,7 @@ test.describe("End-to-end user and admin journeys (TC-E2E01 to TC-E2E04, TC-F10)
     await expect(dialog.getByText(/reservation held/i)).toBeVisible();
     await dialog.getByRole("button", { name: /confirm test payment/i }).click();
     await expect(dialog).toBeHidden();
+    await page.reload();
     await expect(jazzCard.getByText("12 of 120 seats left")).toBeVisible();
 
     // Check My Bookings and capture screenshot
@@ -88,6 +89,7 @@ test.describe("End-to-end user and admin journeys (TC-E2E01 to TC-E2E04, TC-F10)
     await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
 
     await page.getByRole("link", { name: /^events$/i }).click();
+    await page.reload();
     await expect(
       page
         .locator("article", { hasText: "Midnight Jazz Sessions" })
