@@ -4,8 +4,8 @@
 |---|---|
 | Project | Event Ticket Booking System (Incubyte TDD Kata) |
 | Document set version | 1.0 |
-| Date | 2026-12-10 |
-| Status | Planning baseline. Implementation has not started. |
+| Date | 2026-12-11 |
+| Status | Phases P0–P5 complete (domain, persistence, auth, events API, bookings API, concurrency); P6 Frontend next. |
 | Owner | Project developer (candidate) |
 
 ## Reading order

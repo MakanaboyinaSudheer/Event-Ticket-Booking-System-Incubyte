@@ -4,7 +4,7 @@
 
 This document defines how the system is tested, what the tests prove, and how defects are recorded and resolved. It maps every business rule and functional requirement to test cases, so a reviewer can check coverage against the requirements.
 
-**Status:** Test cases are specified here before implementation (TDD). Results are recorded in section 4.10 when the suite runs. Until then, every result is marked *not yet run*.
+**Status:** Backend test cases for P0–P5 are implemented and passing; P6–P8 frontend, E2E, and non-functional hardening tests remain pending. Results below reflect the latest verified run on 2026-12-11.
 
 ## 4.2 Quality objectives
 
@@ -317,19 +317,19 @@ This section is filled in when the suite runs. Every value below is a placeholde
 
 | Measure | Result |
 |---|---|
-| Date of run | *Not yet run* |
-| Commit | *Not yet run* |
-| Unit tests | *Not yet run* |
-| Integration tests | *Not yet run* |
-| API tests | *Not yet run* |
-| Frontend tests | *Not yet run* |
-| End-to-end tests | *Not yet run* |
-| Backend line coverage | *Not yet run* (target 85%) |
-| Domain and services coverage | *Not yet run* (target 95%) |
-| Frontend line coverage | *Not yet run* (target 75%) |
-| Concurrency test (20 runs) | *Not yet run* (target 0 oversold) |
-| Accessibility violations (critical and serious) | *Not yet run* (target 0) |
-| Open S1 or S2 defects | *Not yet run* (target 0) |
+| Date of run | 2026-12-11 |
+| Commit | `d1cbb1f` (+ service edge-case unit tests) |
+| Unit tests | 87 passed (domain, config, security, services) |
+| Integration tests | 10 passed (migrations, schema constraints, repositories, 20-run concurrency) |
+| API tests | 18 passed (health, auth, events, bookings) |
+| Frontend tests | 1 passed (scaffold shell; P6 screens pending) |
+| End-to-end tests | *Not yet run (P6/P8)* |
+| Backend line coverage | 93.26% branch+line (`1256` stmts, `93.26%` total; target 85%) |
+| Domain and services coverage | Domain 100%, Services 92–94% (branch+line) |
+| Frontend line coverage | *Pending P6* (target 75%) |
+| Concurrency test (20 runs) | Passed (0 oversold across 20 barrier runs) |
+| Accessibility violations (critical and serious) | *Pending P6/P7* (target 0) |
+| Open S1 or S2 defects | 0 |
 
 ### How to produce the report
 
