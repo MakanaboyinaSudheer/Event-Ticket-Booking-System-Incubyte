@@ -58,12 +58,21 @@ export function useEventQuery(eventId) {
   });
 }
 
+export function useDashboardStatsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["admin", "dashboard-stats"],
+    queryFn: () => apiRequest("/api/admin/dashboard/stats"),
+    enabled,
+  });
+}
+
 export function useCreateEventMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload) => apiRequest("/api/events", { method: "POST", body: payload }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["events"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard-stats"] });
     },
   });
 }
@@ -76,6 +85,7 @@ export function useUpdateEventMutation() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["events"] });
       queryClient.invalidateQueries({ queryKey: ["event", String(variables.eventId)] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard-stats"] });
     },
   });
 }
@@ -86,6 +96,7 @@ export function useDeleteEventMutation() {
     mutationFn: (eventId) => apiRequest(`/api/events/${eventId}`, { method: "DELETE" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["events"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard-stats"] });
     },
   });
 }
@@ -101,6 +112,7 @@ export function useAddSeatsMutation() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["events"] });
       queryClient.invalidateQueries({ queryKey: ["event", String(variables.eventId)] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard-stats"] });
     },
   });
 }

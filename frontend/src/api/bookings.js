@@ -22,6 +22,7 @@ export function useBookTicketsMutation() {
       queryClient.invalidateQueries({ queryKey: ["events"] });
       queryClient.invalidateQueries({ queryKey: ["event", String(variables.eventId)] });
       queryClient.invalidateQueries({ queryKey: ["bookings", "me"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard-stats"] });
     },
   });
 }
@@ -57,6 +58,7 @@ export function useCancelBookingMutation() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["bookings", "me"] });
       queryClient.invalidateQueries({ queryKey: ["events"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard-stats"] });
     },
   });
 }

@@ -6,8 +6,8 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import Badge from "../components/Badge.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
+import ConfirmModal from "../components/ConfirmModal.jsx";
 import EmptyState from "../components/EmptyState.jsx";
-import Modal from "../components/Modal.jsx";
 import Skeleton from "../components/Skeleton.jsx";
 import { useToast } from "../components/ToastContext.jsx";
 import { formatCurrency, formatDateTime, isEventStarted } from "../utils/format.js";
@@ -125,37 +125,22 @@ export default function MyBookingsPage() {
         </div>
       )}
 
-      <Modal
+      <ConfirmModal
         isOpen={Boolean(confirmTarget)}
         title="Cancel booking"
+        cancelLabel="Keep booking"
+        confirmLabel="Confirm cancellation"
+        pendingLabel="Cancelling..."
+        isPending={cancelMutation.isPending}
+        onConfirm={handleConfirmCancel}
         onClose={() => setConfirmTarget(null)}
       >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Are you sure you want to cancel your {confirmTarget?.tickets} ticket(s) for{" "}
-            <span className="font-semibold text-slate-900 dark:text-white">
-              {confirmTarget?.event?.name ?? "this event"}
-            </span>
-            ? Returned seats will be available to other guests.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => setConfirmTarget(null)}
-              disabled={cancelMutation.isPending}
-            >
-              Keep booking
-            </Button>
-            <Button
-              variant="danger"
-              onClick={handleConfirmCancel}
-              disabled={cancelMutation.isPending}
-            >
-              {cancelMutation.isPending ? "Cancelling..." : "Confirm cancellation"}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        Are you sure you want to cancel your {confirmTarget?.tickets} ticket(s) for{" "}
+        <span className="font-semibold text-slate-900 dark:text-white">
+          {confirmTarget?.event?.name ?? "this event"}
+        </span>
+        ? Returned seats will be available to other guests.
+      </ConfirmModal>
     </div>
   );
 }

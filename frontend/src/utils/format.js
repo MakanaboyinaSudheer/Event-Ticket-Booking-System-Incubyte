@@ -37,6 +37,58 @@ export function fromDatetimeLocalValue(localStr) {
   return date.toISOString();
 }
 
+function parseLocalDateParts(dateStr) {
+  if (!dateStr || typeof dateStr !== "string") return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const check = new Date(year, monthIndex, day, 0, 0, 0, 0);
+  if (
+    check.getFullYear() !== year ||
+    check.getMonth() !== monthIndex ||
+    check.getDate() !== day
+  ) {
+    return null;
+  }
+  return { year, monthIndex, day };
+}
+
+/**
+ * Convert YYYY-MM-DD local calendar dates into inclusive UTC ISO bounds:
+ * start of `fromDate` (00:00:00.000 local) and end of `toDate` (23:59:59.999 local).
+ */
+export function dateRangeToUtcBounds(fromDate, toDate) {
+  let from = "";
+  let to = "";
+  const fromParts = parseLocalDateParts(fromDate);
+  if (fromParts) {
+    from = new Date(
+      fromParts.year,
+      fromParts.monthIndex,
+      fromParts.day,
+      0,
+      0,
+      0,
+      0,
+    ).toISOString();
+  }
+  const toParts = parseLocalDateParts(toDate);
+  if (toParts) {
+    to = new Date(
+      toParts.year,
+      toParts.monthIndex,
+      toParts.day,
+      23,
+      59,
+      59,
+      999,
+    ).toISOString();
+  }
+  return { from, to };
+}
+
 export function isEventStarted(startsAtIso, nowMs = Date.now()) {
   const startsMs = new Date(startsAtIso).getTime();
   if (Number.isNaN(startsMs)) return true;

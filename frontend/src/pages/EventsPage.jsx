@@ -8,8 +8,14 @@ import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import EmptyState from "../components/EmptyState.jsx";
 import Input from "../components/Input.jsx";
+import Pagination from "../components/Pagination.jsx";
 import Skeleton from "../components/Skeleton.jsx";
-import { formatCurrency, formatDateTime, getEventAvailability } from "../utils/format.js";
+import {
+  dateRangeToUtcBounds,
+  formatCurrency,
+  formatDateTime,
+  getEventAvailability,
+} from "../utils/format.js";
 
 const CATEGORIES = [
   { value: "", label: "All" },
@@ -31,17 +37,34 @@ const INITIAL_FILTERS = {
   limit: 12,
 };
 
-function toApiFilters(ui) {
+function getFilterValidationError(ui) {
+  if (ui.fromDate && ui.toDate && ui.fromDate > ui.toDate) {
+    return '"From date" must be on or before "To date".';
+  }
   const minDollars = ui.minPriceDollars.trim();
   const maxDollars = ui.maxPriceDollars.trim();
+  if (minDollars !== "" && maxDollars !== "" && Number(minDollars) > Number(maxDollars)) {
+    return "Minimum price cannot exceed maximum price.";
+  }
+  return null;
+}
+
+function toApiFilters(ui, hasRangeError) {
+  const minDollars = ui.minPriceDollars.trim();
+  const maxDollars = ui.maxPriceDollars.trim();
+  const dateBounds = hasRangeError
+    ? { from: "", to: "" }
+    : dateRangeToUtcBounds(ui.fromDate, ui.toDate);
   return {
     name: ui.name,
     venue: ui.venue,
     category: ui.category,
-    from: ui.fromDate ? new Date(`${ui.fromDate}T00:00:00`).toISOString() : "",
-    to: ui.toDate ? new Date(`${ui.toDate}T23:59:59`).toISOString() : "",
-    min_price: minDollars !== "" ? Math.round(Number(minDollars) * 100) : "",
-    max_price: maxDollars !== "" ? Math.round(Number(maxDollars) * 100) : "",
+    from: dateBounds.from,
+    to: dateBounds.to,
+    min_price:
+      !hasRangeError && minDollars !== "" ? Math.round(Number(minDollars) * 100) : "",
+    max_price:
+      !hasRangeError && maxDollars !== "" ? Math.round(Number(maxDollars) * 100) : "",
     page: ui.page,
     limit: ui.limit,
   };
@@ -52,7 +75,8 @@ export default function EventsPage() {
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
 
-  const apiFilters = toApiFilters(filters);
+  const filterValidationError = getFilterValidationError(filters);
+  const apiFilters = toApiFilters(filters, Boolean(filterValidationError));
   const { data, isLoading, isError, error } = useEventsQuery(apiFilters);
 
   const items = data?.items ?? [];
@@ -162,6 +186,14 @@ export default function EventsPage() {
             />
           </div>
         ) : null}
+        {filterValidationError ? (
+          <p
+            role="alert"
+            className="mt-3 text-sm font-medium text-rose-600 dark:text-rose-400"
+          >
+            {filterValidationError}
+          </p>
+        ) : null}
       </Card>
 
       {isLoading ? (
@@ -262,31 +294,15 @@ export default function EventsPage() {
             })}
           </div>
 
-          {totalPages > 1 ? (
-            <div className="flex items-center justify-between border-t border-slate-200 pt-4 dark:border-slate-800">
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                Page {filters.page} of {totalPages} ({total} events)
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={filters.page <= 1}
-                  onClick={() => setFilters((prev) => ({ ...prev, page: prev.page - 1 }))}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={filters.page >= totalPages}
-                  onClick={() => setFilters((prev) => ({ ...prev, page: prev.page + 1 }))}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          ) : null}
+          <Pagination
+            page={filters.page}
+            totalPages={totalPages}
+            total={total}
+            itemLabel="events"
+            onPageChange={(nextPage) =>
+              setFilters((prev) => ({ ...prev, page: nextPage }))
+            }
+          />
         </>
       )}
 

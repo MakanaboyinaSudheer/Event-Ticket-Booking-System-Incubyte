@@ -22,15 +22,19 @@ test.describe("End-to-end user and admin journeys (TC-E2E01 to TC-E2E04, TC-F10)
       fullPage: true,
     });
 
-    // TC-F10: check responsive widths (768px and 360px) have no horizontal overflow
+    // TC-F10: check responsive widths (1440px, 1024px, 768px, 375px, 360px) have no horizontal overflow
+    for (const width of [1440, 1024, 768, 375, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(hasOverflow, `Horizontal overflow at ${width}px`).toBe(false);
+    }
+
     await page.setViewportSize({ width: 768, height: 900 });
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "events-tablet.png") });
 
     await page.setViewportSize({ width: 360, height: 800 });
-    const hasOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth,
-    );
-    expect(hasOverflow).toBe(false);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "events-mobile.png") });
 
     // Back to desktop for full booking flow
@@ -49,6 +53,10 @@ test.describe("End-to-end user and admin journeys (TC-E2E01 to TC-E2E04, TC-F10)
     await page.getByLabel(/password/i).fill("StrongPassword123");
     await page.getByRole("button", { name: /sign in/i }).click();
     await expect(page.getByText("Midnight Jazz Sessions")).toBeVisible();
+
+    // HttpOnly cookie session persists across a full browser reload
+    await page.reload();
+    await expect(page.getByRole("link", { name: /my bookings/i })).toBeVisible();
 
     // Book 2 tickets for Midnight Jazz Sessions (starts with 14 left)
     const jazzCard = page.locator("article", { hasText: "Midnight Jazz Sessions" });
@@ -83,6 +91,10 @@ test.describe("End-to-end user and admin journeys (TC-E2E01 to TC-E2E04, TC-F10)
         .locator("article", { hasText: "Midnight Jazz Sessions" })
         .getByText("14 of 120 seats left"),
     ).toBeVisible();
+
+    // Logout clears HttpOnly cookie session
+    await page.getByRole("button", { name: /log out/i }).click();
+    await expect(page.getByRole("link", { name: /sign in/i })).toBeVisible();
   });
 
   test("TC-E2E03 & TC-E2E04: admin creates event, adds seats, user books it, admin deletes unused event", async ({

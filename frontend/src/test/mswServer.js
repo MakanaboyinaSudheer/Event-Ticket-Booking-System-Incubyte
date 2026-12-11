@@ -163,6 +163,22 @@ export function buildMswHandlers(state) {
         { status: 201 },
       );
     }),
+    http.get("/api/admin/dashboard/stats", () => {
+      const totalCapacity = state.events.reduce((acc, ev) => acc + ev.total_seats, 0);
+      const totalAvailable = state.events.reduce(
+        (acc, ev) => acc + ev.seats_available,
+        0,
+      );
+      const totalBooked = state.bookings
+        .filter((b) => b.status === "confirmed")
+        .reduce((acc, b) => acc + b.tickets, 0);
+      return HttpResponse.json({
+        total_events: state.events.length,
+        total_capacity: totalCapacity,
+        total_booked: totalBooked,
+        total_available: totalAvailable,
+      });
+    }),
     http.get("/api/events", () => {
       return HttpResponse.json({
         items: state.events,

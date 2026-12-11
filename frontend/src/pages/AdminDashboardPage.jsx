@@ -3,22 +3,29 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import {
   useAddSeatsMutation,
+  useDashboardStatsQuery,
   useDeleteEventMutation,
   useEventsQuery,
 } from "../api/events.js";
 import Badge from "../components/Badge.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
+import ConfirmModal from "../components/ConfirmModal.jsx";
 import EmptyState from "../components/EmptyState.jsx";
 import Input from "../components/Input.jsx";
 import Modal from "../components/Modal.jsx";
+import Pagination from "../components/Pagination.jsx";
 import Skeleton from "../components/Skeleton.jsx";
 import { useToast } from "../components/ToastContext.jsx";
 import { formatCurrency, formatDateTime } from "../utils/format.js";
 
+const ADMIN_PAGE_LIMIT = 20;
+
 export default function AdminDashboardPage() {
   const { showToast } = useToast();
-  const { data, isLoading } = useEventsQuery({ page: 1, limit: 100 });
+  const [page, setPage] = useState(1);
+  const { data, isLoading } = useEventsQuery({ page, limit: ADMIN_PAGE_LIMIT });
+  const { data: stats } = useDashboardStatsQuery();
   const deleteMutation = useDeleteEventMutation();
   const addSeatsMutation = useAddSeatsMutation();
 
@@ -28,9 +35,11 @@ export default function AdminDashboardPage() {
   const [modalError, setModalError] = useState(null);
 
   const events = data?.items ?? [];
-  const totalCapacity = events.reduce((acc, ev) => acc + ev.total_seats, 0);
-  const totalAvailable = events.reduce((acc, ev) => acc + ev.seats_available, 0);
-  const totalBooked = totalCapacity - totalAvailable;
+  const totalEventsCount = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalEventsCount / ADMIN_PAGE_LIMIT));
+  const totalEventsStat = stats?.total_events ?? totalEventsCount;
+  const totalBooked = stats?.total_booked ?? 0;
+  const totalAvailable = stats?.total_available ?? 0;
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
@@ -84,10 +93,10 @@ export default function AdminDashboardPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="p-4">
           <p className="text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
-            Upcoming events
+            Total events
           </p>
           <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
-            {events.length}
+            {totalEventsStat}
           </p>
         </Card>
         <Card className="p-4">
@@ -194,6 +203,17 @@ export default function AdminDashboardPage() {
               </tbody>
             </table>
           </div>
+          {totalPages > 1 ? (
+            <div className="px-4 pb-4">
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                total={totalEventsCount}
+                itemLabel="events"
+                onPageChange={setPage}
+              />
+            </div>
+          ) : null}
         </Card>
       )}
 
@@ -232,38 +252,19 @@ export default function AdminDashboardPage() {
         </form>
       </Modal>
 
-      <Modal
+      <ConfirmModal
         isOpen={Boolean(deleteTarget)}
         title="Delete event"
+        error={modalError}
+        confirmLabel="Confirm delete"
+        pendingLabel="Deleting..."
+        isPending={deleteMutation.isPending}
+        onConfirm={handleConfirmDelete}
         onClose={() => setDeleteTarget(null)}
       >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Delete <span className="font-semibold">{deleteTarget?.name}</span>? Events
-            with confirmed bookings cannot be deleted.
-          </p>
-          {modalError ? (
-            <p
-              role="alert"
-              className="text-sm font-medium text-rose-600 dark:text-rose-400"
-            >
-              {modalError}
-            </p>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              onClick={handleConfirmDelete}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Confirm delete"}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        Delete <span className="font-semibold">{deleteTarget?.name}</span>? Events with
+        confirmed bookings cannot be deleted.
+      </ConfirmModal>
     </div>
   );
 }
