@@ -52,6 +52,12 @@ class IdempotencyConflictError(DomainError):
     code = "IDEMPOTENCY_CONFLICT"
 
 
+class RateLimitedError(DomainError):
+    """Too many requests sent to a rate-limited endpoint."""
+
+    code = "RATE_LIMITED"
+
+
 class InvalidTicketCountError(DomainError):
     """BR-02: ticket count must be a whole number of at least 1."""
 

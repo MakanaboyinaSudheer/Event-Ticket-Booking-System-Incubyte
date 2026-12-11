@@ -4,21 +4,42 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from app.api.dependencies import (
     AdminUserDep,
     ClockDep,
     CurrentUserDep,
+    RedisDep,
     SessionDep,
     SettingsDep,
 )
 from app.domain.records import UserRecord
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import LoginRequest, LoginResponse, RegisterRequest, UserResponse
+from app.security.rate_limit import enforce_rate_limit
 from app.services.auth_service import AuthService
 
-router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+def _check_auth_rate_limit(
+    request: Request,
+    settings: SettingsDep,
+    redis_client: RedisDep,
+) -> None:
+    client_ip = request.client.host if request.client is not None else "unknown"
+    enforce_rate_limit(
+        redis_client=redis_client,
+        key_prefix="auth",
+        client_ip=client_ip,
+        limit_per_minute=settings.auth_rate_limit_per_minute,
+    )
+
+
+router = APIRouter(
+    prefix="/api/auth",
+    tags=["auth"],
+    dependencies=[Depends(_check_auth_rate_limit)],
+)
 
 
 def _build_auth_service(

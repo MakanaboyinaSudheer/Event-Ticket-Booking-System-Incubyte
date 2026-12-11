@@ -1,21 +1,25 @@
 """Application entry point.
 
-Builds the FastAPI application and registers routes. Business rules live in
-``app.domain``; this module only wires the HTTP layer (document 2, section 2.1).
+Builds the FastAPI application and registers middleware, routers, and static
+SPA serving (document 2, section 2.1; document 5, section 5.4).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from pathlib import Path
 
-from fastapi import FastAPI, status
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from redis import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import router as auth_router
 from app.api.bookings import router as bookings_router
-from app.api.errors import register_exception_handlers
+from app.api.errors import error_response, register_exception_handlers
 from app.api.events import router as events_router
 from app.config import Settings, load_settings
 from app.domain.clock import Clock, SystemClock
@@ -24,7 +28,40 @@ from app.infrastructure.database import (
     create_db_engine,
     create_session_factory,
 )
+from app.infrastructure.logging import configure_logging, resolve_request_id
 from app.infrastructure.redis import create_redis_client
+
+request_logger = logging.getLogger("app.request")
+
+_SPA_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "font-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'"
+)
+
+
+def _resolve_static_dir(explicit: Path | str | None, settings: Settings) -> Path | None:
+    candidates: list[Path] = []
+    if explicit is not None:
+        candidates.append(Path(explicit))
+    elif settings.static_dir:
+        candidates.append(Path(settings.static_dir))
+    else:
+        candidates.extend(
+            [
+                Path(__file__).resolve().parents[2] / "static",
+                Path(__file__).resolve().parents[3] / "frontend" / "dist",
+            ]
+        )
+    for candidate in candidates:
+        if candidate.is_dir() and (candidate / "index.html").is_file():
+            return candidate
+    return None
 
 
 def create_app(
@@ -34,9 +71,11 @@ def create_app(
     clock: Clock | None = None,
     redis_client: Redis | None = None,
     db_health_check: Callable[[], bool] | None = None,
+    static_dir: Path | str | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     resolved_settings = settings or load_settings()
+    configure_logging(resolved_settings.app_env, resolved_settings.log_level)
     resolved_clock: Clock = clock or SystemClock()
 
     if session_factory is None:
@@ -75,7 +114,53 @@ def create_app(
         else create_redis_client(resolved_settings.redis_url)
     )
 
+    @application.middleware("http")
+    async def request_context_and_security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        req_id = resolve_request_id(request.headers.get("X-Request-Id"))
+        request.state.request_id = req_id
+        started = time.perf_counter()
+
+        response = await call_next(request)
+
+        duration_ms = round((time.perf_counter() - started) * 1000.0, 2)
+        response.headers["X-Request-Id"] = req_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        if not request.url.path.startswith("/api/docs"):
+            response.headers["Content-Security-Policy"] = _SPA_CSP
+
+        request_logger.info(
+            "request_id=%s method=%s path=%s status=%s duration_ms=%s",
+            req_id,
+            request.method,
+            request.url.path,
+            response.status_code,
+            duration_ms,
+            extra={
+                "request_id": req_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "duration_ms": duration_ms,
+            },
+        )
+        return response
+
     register_exception_handlers(application)
+
+    @application.exception_handler(HTTPException)
+    async def handle_http_exception(_request: Request, exc: HTTPException) -> JSONResponse:
+        code = "NOT_FOUND" if exc.status_code == 404 else "REQUEST_FAILED"
+        return error_response(
+            status_code=exc.status_code,
+            code=code,
+            message=str(exc.detail),
+        )
+
     application.include_router(auth_router)
     application.include_router(events_router)
     application.include_router(bookings_router)
@@ -92,6 +177,23 @@ def create_app(
             status_code=status.HTTP_200_OK,
             content={"status": "ok", "database": "ok"},
         )
+
+    resolved_static = _resolve_static_dir(static_dir, resolved_settings)
+    if resolved_static is not None:
+        assets_dir = resolved_static / "assets"
+        if assets_dir.is_dir():
+            application.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+        index_html = resolved_static / "index.html"
+
+        @application.get("/{full_path:path}", include_in_schema=False)
+        def serve_spa(full_path: str) -> Response:
+            if full_path == "api" or full_path.startswith("api/"):
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+            candidate = (resolved_static / full_path).resolve()
+            if full_path and candidate.is_file() and resolved_static.resolve() in candidate.parents:
+                return FileResponse(candidate)
+            return FileResponse(index_html)
 
     return application
 

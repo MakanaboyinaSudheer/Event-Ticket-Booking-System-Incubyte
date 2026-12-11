@@ -1,0 +1,111 @@
+"""Non-functional API tests: rate limits, security headers, request IDs, and SPA fallback."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+
+from app.config import Settings
+from app.infrastructure.database import create_session_factory
+from app.infrastructure.redis import create_redis_client
+from app.main import create_app
+
+
+def test_security_headers_and_request_id_are_present(
+    api_client: TestClient,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """TC-N04 & TC-N06: security headers and X-Request-Id returned and logged."""
+    with caplog.at_level(logging.INFO):
+        response = api_client.get("/api/health", headers={"X-Request-Id": "req-abc-123"})
+
+    assert response.status_code == 200
+    assert response.headers["X-Request-Id"] == "req-abc-123"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert "Referrer-Policy" in response.headers
+    assert "Content-Security-Policy" in response.headers
+    assert any("req-abc-123" in record.getMessage() for record in caplog.records)
+
+    generated = api_client.get("/api/health")
+    assert generated.headers.get("X-Request-Id")
+
+
+def test_auth_endpoints_are_rate_limited_via_redis(
+    api_settings: Settings,
+    api_engine: Engine,
+) -> None:
+    """TC-N03: repeated auth requests past threshold return 429 RATE_LIMITED."""
+    strict_settings = Settings(
+        app_env="test",
+        database_url=api_settings.database_url,
+        redis_url=api_settings.redis_url,
+        jwt_secret=api_settings.jwt_secret,
+        jwt_ttl_minutes=60,
+        log_level="INFO",
+        port=api_settings.port,
+        auth_rate_limit_per_minute=3,
+    )
+    redis_client = create_redis_client(strict_settings.redis_url)
+    redis_client.flushdb()
+    app = create_app(
+        settings=strict_settings,
+        session_factory=create_session_factory(api_engine),
+        redis_client=redis_client,
+    )
+
+    try:
+        with TestClient(app) as client:
+            for _ in range(3):
+                resp = client.post(
+                    "/api/auth/login",
+                    json={"email": "nobody@test.local", "password": "wrong"},
+                )
+                assert resp.status_code == 401
+
+            limited = client.post(
+                "/api/auth/login",
+                json={"email": "nobody@test.local", "password": "wrong"},
+            )
+            assert limited.status_code == 429
+            assert limited.json()["error"]["code"] == "RATE_LIMITED"
+    finally:
+        redis_client.flushdb()
+        redis_client.close()
+
+
+def test_serves_built_spa_index_and_client_routes_from_static_dir(
+    api_settings: Settings,
+    api_engine: Engine,
+    tmp_path: Path,
+) -> None:
+    """Unknown non-/api routes serve index.html; unknown /api routes still return 404."""
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "app.js").write_text("console.log('ok');", encoding="utf-8")
+    (tmp_path / "index.html").write_text("<html><body>TicketVault SPA</body></html>")
+
+    app = create_app(
+        settings=api_settings,
+        session_factory=create_session_factory(api_engine),
+        static_dir=tmp_path,
+    )
+    with TestClient(app) as client:
+        root = client.get("/")
+        assert root.status_code == 200
+        assert "TicketVault SPA" in root.text
+
+        deep_route = client.get("/bookings")
+        assert deep_route.status_code == 200
+        assert "TicketVault SPA" in deep_route.text
+
+        asset = client.get("/assets/app.js")
+        assert asset.status_code == 200
+        assert "console.log('ok')" in asset.text
+
+        missing_api = client.get("/api/does-not-exist")
+        assert missing_api.status_code == 404

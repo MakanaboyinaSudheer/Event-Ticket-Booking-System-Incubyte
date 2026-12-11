@@ -31,6 +31,8 @@ class Settings:
     seed_admin_email: str | None = None
     seed_admin_password: str | None = None
     test_database_url: str | None = None
+    auth_rate_limit_per_minute: int = 30
+    static_dir: str | None = None
 
 
 def find_default_env_file() -> Path | None:
@@ -111,6 +113,7 @@ def load_settings(
 
     jwt_ttl_minutes = _parse_positive_int(merged, "JWT_TTL_MINUTES", default=60)
     port = _parse_positive_int(merged, "PORT", default=8000)
+    auth_rate_limit = _parse_positive_int(merged, "AUTH_RATE_LIMIT_PER_MINUTE", default=30)
 
     log_level = merged.get("LOG_LEVEL", "INFO").strip().upper() or "INFO"
     if log_level not in _VALID_LOG_LEVELS:
@@ -121,6 +124,7 @@ def load_settings(
     seed_admin_email = merged.get("SEED_ADMIN_EMAIL")
     seed_admin_password = merged.get("SEED_ADMIN_PASSWORD")
     test_database_url = merged.get("TEST_DATABASE_URL")
+    static_dir = merged.get("STATIC_DIR")
 
     return Settings(
         app_env=app_env,
@@ -133,4 +137,6 @@ def load_settings(
         seed_admin_email=seed_admin_email.strip() if seed_admin_email else None,
         seed_admin_password=seed_admin_password if seed_admin_password else None,
         test_database_url=test_database_url.strip() if test_database_url else None,
+        auth_rate_limit_per_minute=auth_rate_limit,
+        static_dir=static_dir.strip() if static_dir else None,
     )
