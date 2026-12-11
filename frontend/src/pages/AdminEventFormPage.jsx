@@ -12,7 +12,12 @@ import Card from "../components/Card.jsx";
 import Input from "../components/Input.jsx";
 import Skeleton from "../components/Skeleton.jsx";
 import { useToast } from "../components/ToastContext.jsx";
-import { fromDatetimeLocalValue, toDatetimeLocalValue } from "../utils/format.js";
+import {
+  EVENT_CATEGORIES,
+  dollarsToCents,
+  fromDatetimeLocalValue,
+  toDatetimeLocalValue,
+} from "../utils/format.js";
 
 export default function AdminEventFormPage() {
   const { id } = useParams();
@@ -43,6 +48,7 @@ export default function AdminEventFormPage() {
   });
 
   useEffect(() => {
+    // Hydrate editable fields once the fetched event arrives when editing an existing event.
     if (isEditing && existingEvent) {
       reset({
         event_code: existingEvent.event_code,
@@ -68,7 +74,7 @@ export default function AdminEventFormPage() {
       venue: values.venue.trim(),
       category: values.category,
       starts_at: fromDatetimeLocalValue(values.starts_at_local),
-      price_cents: Math.round(Number(values.price_dollars) * 100),
+      price_cents: dollarsToCents(values.price_dollars),
       total_seats: Number.parseInt(values.total_seats, 10),
     };
 
@@ -87,6 +93,10 @@ export default function AdminEventFormPage() {
   }
 
   const isPending = createMutation.isPending || updateMutation.isPending;
+  let submitLabel = isEditing ? "Save changes" : "Create event";
+  if (isPending) {
+    submitLabel = "Saving...";
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -132,10 +142,11 @@ export default function AdminEventFormPage() {
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 {...register("category", { required: "Category is required." })}
               >
-                <option value="concert">Concert</option>
-                <option value="conference">Conference</option>
-                <option value="sports">Sports</option>
-                <option value="theatre">Theatre</option>
+                {EVENT_CATEGORIES.map((cat) => (
+                  <option key={cat.value} value={cat.value}>
+                    {cat.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -195,7 +206,7 @@ export default function AdminEventFormPage() {
               <Button variant="secondary">Cancel</Button>
             </Link>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Saving..." : isEditing ? "Save changes" : "Create event"}
+              {submitLabel}
             </Button>
           </div>
         </form>

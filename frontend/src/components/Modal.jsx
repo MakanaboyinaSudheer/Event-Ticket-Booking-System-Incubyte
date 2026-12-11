@@ -14,29 +14,34 @@ export default function Modal({ isOpen, title, onClose, children }) {
   const titleId = useId();
   const dialogRef = useRef(null);
   const previousFocusRef = useRef(null);
+  // Keep latest onClose in a ref so parent re-renders never re-trigger the focus-trap effect.
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
 
+    // Remember the trigger element so keyboard focus returns when the dialog closes.
     previousFocusRef.current = document.activeElement;
     const dialog = dialogRef.current;
     if (dialog) {
       const focusable = dialog.querySelectorAll(FOCUSABLE_SELECTOR);
-      if (focusable.length > 0) {
-        focusable[0].focus();
-      } else {
-        dialog.focus();
-      }
+      const initialTarget = focusable.length > 0 ? focusable[0] : dialog;
+      initialTarget.focus();
     }
 
     function handleKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab" || !dialogRef.current) return;
 
+      // Re-query focusable elements dynamically in case children change (e.g. error alerts/disabled buttons).
       const focusable = Array.from(
         dialogRef.current.querySelectorAll(FOCUSABLE_SELECTOR),
       );
@@ -47,6 +52,7 @@ export default function Modal({ isOpen, title, onClose, children }) {
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
 
+      // Wrap Tab focus inside the modal container in both forward and Shift+Tab directions.
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -66,16 +72,20 @@ export default function Modal({ isOpen, title, onClose, children }) {
         previousFocusRef.current.focus();
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
+
+  function handleBackdropClick(event) {
+    if (event.target === event.currentTarget) {
+      onClose();
+    }
+  }
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      onClick={handleBackdropClick}
     >
       <div
         ref={dialogRef}

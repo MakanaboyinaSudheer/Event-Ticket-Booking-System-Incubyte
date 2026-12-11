@@ -8,7 +8,12 @@ import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import EmptyState from "../components/EmptyState.jsx";
 import Skeleton from "../components/Skeleton.jsx";
-import { formatCurrency, formatDateTime, getEventAvailability } from "../utils/format.js";
+import {
+  formatCurrency,
+  formatDateTime,
+  getBookingButtonLabel,
+  getEventAvailability,
+} from "../utils/format.js";
 
 export default function EventDetailPage() {
   const { id } = useParams();
@@ -34,12 +39,7 @@ export default function EventDetailPage() {
   }
 
   const availability = getEventAvailability(event);
-  const buttonLabel =
-    availability.key === "sold_out"
-      ? "Sold out"
-      : availability.key === "started"
-        ? "Started"
-        : "Book tickets";
+  const buttonLabel = getBookingButtonLabel(availability.key, "Book tickets");
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -121,6 +121,7 @@ export default function EventDetailPage() {
         </div>
       </Card>
 
+      {/* Mounting conditionally with key={event.id} resets modal quantity & errors on reopen. */}
       {modalOpen ? (
         <BookingModal
           key={event.id}

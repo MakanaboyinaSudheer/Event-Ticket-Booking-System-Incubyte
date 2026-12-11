@@ -11,19 +11,16 @@ import Input from "../components/Input.jsx";
 import Pagination from "../components/Pagination.jsx";
 import Skeleton from "../components/Skeleton.jsx";
 import {
+  EVENT_CATEGORIES,
   dateRangeToUtcBounds,
+  dollarsToCents,
   formatCurrency,
   formatDateTime,
+  getBookingButtonLabel,
   getEventAvailability,
 } from "../utils/format.js";
 
-const CATEGORIES = [
-  { value: "", label: "All" },
-  { value: "concert", label: "Concert" },
-  { value: "conference", label: "Conference" },
-  { value: "sports", label: "Sports" },
-  { value: "theatre", label: "Theatre" },
-];
+const FILTER_CATEGORIES = [{ value: "", label: "All" }, ...EVENT_CATEGORIES];
 
 const INITIAL_FILTERS = {
   name: "",
@@ -37,37 +34,97 @@ const INITIAL_FILTERS = {
   limit: 12,
 };
 
-function getFilterValidationError(ui) {
-  if (ui.fromDate && ui.toDate && ui.fromDate > ui.toDate) {
+function getRangeValidationError(filters) {
+  // YYYY-MM-DD strings preserve chronological order under lexicographical comparison.
+  if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
     return '"From date" must be on or before "To date".';
   }
-  const minDollars = ui.minPriceDollars.trim();
-  const maxDollars = ui.maxPriceDollars.trim();
+  const minDollars = filters.minPriceDollars.trim();
+  const maxDollars = filters.maxPriceDollars.trim();
   if (minDollars !== "" && maxDollars !== "" && Number(minDollars) > Number(maxDollars)) {
     return "Minimum price cannot exceed maximum price.";
   }
   return null;
 }
 
-function toApiFilters(ui, hasRangeError) {
-  const minDollars = ui.minPriceDollars.trim();
-  const maxDollars = ui.maxPriceDollars.trim();
-  const dateBounds = hasRangeError
+function toApiFilters(filters) {
+  const hasDateError = Boolean(
+    filters.fromDate && filters.toDate && filters.fromDate > filters.toDate,
+  );
+  const dateBounds = hasDateError
     ? { from: "", to: "" }
-    : dateRangeToUtcBounds(ui.fromDate, ui.toDate);
+    : dateRangeToUtcBounds(filters.fromDate, filters.toDate);
+
+  const minCents = dollarsToCents(filters.minPriceDollars);
+  const maxCents = dollarsToCents(filters.maxPriceDollars);
+  const hasPriceError = minCents !== "" && maxCents !== "" && minCents > maxCents;
+
   return {
-    name: ui.name,
-    venue: ui.venue,
-    category: ui.category,
+    name: filters.name,
+    venue: filters.venue,
+    category: filters.category,
     from: dateBounds.from,
     to: dateBounds.to,
-    min_price:
-      !hasRangeError && minDollars !== "" ? Math.round(Number(minDollars) * 100) : "",
-    max_price:
-      !hasRangeError && maxDollars !== "" ? Math.round(Number(maxDollars) * 100) : "",
-    page: ui.page,
-    limit: ui.limit,
+    min_price: hasPriceError ? "" : minCents,
+    max_price: hasPriceError ? "" : maxCents,
+    page: filters.page,
+    limit: filters.limit,
   };
+}
+
+function EventCard({ event, onSelectEvent }) {
+  const availability = getEventAvailability(event);
+  const buttonLabel = getBookingButtonLabel(availability.key, "Book");
+
+  return (
+    <article className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Badge variant="info" className="capitalize">
+            {event.category}
+          </Badge>
+          <Badge variant={availability.variant}>{availability.label}</Badge>
+        </div>
+
+        <h2 className="mt-3 text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <Link
+            to={`/events/${event.id}`}
+            className="hover:text-indigo-600 focus-visible:outline-none focus-visible:underline dark:hover:text-indigo-400"
+          >
+            {event.name}
+          </Link>
+        </h2>
+        <p className="mt-0.5 text-xs font-mono text-slate-500 dark:text-slate-400">
+          {event.event_code}
+        </p>
+
+        <dl className="mt-4 space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+          <div className="flex items-center gap-2">
+            <MapPin className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <dd className="truncate">{event.venue}</dd>
+          </div>
+          <div className="flex items-center gap-2">
+            <Calendar className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <dd>{formatDateTime(event.starts_at)}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+        <div>
+          <p className="text-lg font-bold text-slate-900 dark:text-white">
+            {formatCurrency(event.price_cents)}
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {event.seats_available} of {event.total_seats} seats left
+          </p>
+        </div>
+        <Button disabled={!availability.bookable} onClick={() => onSelectEvent(event)}>
+          {buttonLabel}
+        </Button>
+      </div>
+    </article>
+  );
 }
 
 export default function EventsPage() {
@@ -75,16 +132,76 @@ export default function EventsPage() {
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
 
-  const filterValidationError = getFilterValidationError(filters);
-  const apiFilters = toApiFilters(filters, Boolean(filterValidationError));
-  const { data, isLoading, isError, error } = useEventsQuery(apiFilters);
+  const filterValidationError = getRangeValidationError(filters);
+  const { data, isLoading, isError, error } = useEventsQuery(toApiFilters(filters));
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / filters.limit));
 
-  function updateFilter(patch) {
-    setFilters((prev) => ({ ...prev, ...patch, page: 1 }));
+  function updateFilterField(field) {
+    // Changing any filter resets pagination back to page 1.
+    return (event) => {
+      setFilters((prev) => ({ ...prev, [field]: event.target.value, page: 1 }));
+    };
+  }
+
+  function resetFilters() {
+    setFilters(INITIAL_FILTERS);
+  }
+
+  function renderCatalogBody() {
+    if (isLoading) {
+      return (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <Skeleton key={idx} className="h-56" />
+          ))}
+        </div>
+      );
+    }
+
+    if (isError) {
+      return (
+        <EmptyState
+          title="Could not load events"
+          description={error?.message ?? "Please try again in a moment."}
+        />
+      );
+    }
+
+    if (items.length === 0) {
+      return (
+        <EmptyState
+          title="No upcoming events found"
+          description="Try clearing or adjusting your search filters."
+          action={
+            <Button variant="secondary" onClick={resetFilters}>
+              <Search className="h-4 w-4" aria-hidden="true" />
+              Show all upcoming events
+            </Button>
+          }
+        />
+      );
+    }
+
+    return (
+      <>
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {items.map((event) => (
+            <EventCard key={event.id} event={event} onSelectEvent={setSelectedEvent} />
+          ))}
+        </div>
+
+        <Pagination
+          page={filters.page}
+          totalPages={totalPages}
+          total={total}
+          itemLabel="events"
+          onPageChange={(nextPage) => setFilters((prev) => ({ ...prev, page: nextPage }))}
+        />
+      </>
+    );
   }
 
   return (
@@ -105,13 +222,13 @@ export default function EventsPage() {
             label="Search by event name"
             placeholder="e.g. Jazz, Summit..."
             value={filters.name}
-            onChange={(e) => updateFilter({ name: e.target.value })}
+            onChange={updateFilterField("name")}
           />
           <Input
             label="Venue"
             placeholder="e.g. Skyline Arena"
             value={filters.venue}
-            onChange={(e) => updateFilter({ venue: e.target.value })}
+            onChange={updateFilterField("venue")}
           />
           <div className="flex flex-col gap-1.5">
             <label
@@ -123,10 +240,10 @@ export default function EventsPage() {
             <select
               id="category-filter"
               value={filters.category}
-              onChange={(e) => updateFilter({ category: e.target.value })}
+              onChange={updateFilterField("category")}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
-              {CATEGORIES.map((cat) => (
+              {FILTER_CATEGORIES.map((cat) => (
                 <option key={cat.value || "all"} value={cat.value}>
                   {cat.label}
                 </option>
@@ -142,11 +259,7 @@ export default function EventsPage() {
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               {showMoreFilters ? "Fewer filters" : "Date & price"}
             </Button>
-            <Button
-              variant="ghost"
-              onClick={() => setFilters(INITIAL_FILTERS)}
-              aria-label="Reset filters"
-            >
+            <Button variant="ghost" onClick={resetFilters} aria-label="Reset filters">
               Reset
             </Button>
           </div>
@@ -158,13 +271,13 @@ export default function EventsPage() {
               label="From date"
               type="date"
               value={filters.fromDate}
-              onChange={(e) => updateFilter({ fromDate: e.target.value })}
+              onChange={updateFilterField("fromDate")}
             />
             <Input
               label="To date"
               type="date"
               value={filters.toDate}
-              onChange={(e) => updateFilter({ toDate: e.target.value })}
+              onChange={updateFilterField("toDate")}
             />
             <Input
               label="Min price ($)"
@@ -173,7 +286,7 @@ export default function EventsPage() {
               step="1"
               placeholder="0"
               value={filters.minPriceDollars}
-              onChange={(e) => updateFilter({ minPriceDollars: e.target.value })}
+              onChange={updateFilterField("minPriceDollars")}
             />
             <Input
               label="Max price ($)"
@@ -182,7 +295,7 @@ export default function EventsPage() {
               step="1"
               placeholder="500"
               value={filters.maxPriceDollars}
-              onChange={(e) => updateFilter({ maxPriceDollars: e.target.value })}
+              onChange={updateFilterField("maxPriceDollars")}
             />
           </div>
         ) : null}
@@ -196,116 +309,9 @@ export default function EventsPage() {
         ) : null}
       </Card>
 
-      {isLoading ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <Skeleton key={idx} className="h-56" />
-          ))}
-        </div>
-      ) : isError ? (
-        <EmptyState
-          title="Could not load events"
-          description={error?.message ?? "Please try again in a moment."}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No upcoming events found"
-          description="Try clearing or adjusting your search filters."
-          action={
-            <Button variant="secondary" onClick={() => setFilters(INITIAL_FILTERS)}>
-              <Search className="h-4 w-4" aria-hidden="true" />
-              Show all upcoming events
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {items.map((event) => {
-              const availability = getEventAvailability(event);
-              const buttonLabel =
-                availability.key === "sold_out"
-                  ? "Sold out"
-                  : availability.key === "started"
-                    ? "Started"
-                    : "Book";
+      {renderCatalogBody()}
 
-              return (
-                <article
-                  key={event.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge variant="info" className="capitalize">
-                        {event.category}
-                      </Badge>
-                      <Badge variant={availability.variant}>{availability.label}</Badge>
-                    </div>
-
-                    <h2 className="mt-3 text-lg font-semibold text-slate-900 dark:text-slate-100">
-                      <Link
-                        to={`/events/${event.id}`}
-                        className="hover:text-indigo-600 focus-visible:outline-none focus-visible:underline dark:hover:text-indigo-400"
-                      >
-                        {event.name}
-                      </Link>
-                    </h2>
-                    <p className="mt-0.5 text-xs font-mono text-slate-500 dark:text-slate-400">
-                      {event.event_code}
-                    </p>
-
-                    <dl className="mt-4 space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
-                      <div className="flex items-center gap-2">
-                        <MapPin
-                          className="h-4 w-4 shrink-0 text-slate-400"
-                          aria-hidden="true"
-                        />
-                        <dd className="truncate">{event.venue}</dd>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Calendar
-                          className="h-4 w-4 shrink-0 text-slate-400"
-                          aria-hidden="true"
-                        />
-                        <dd>{formatDateTime(event.starts_at)}</dd>
-                      </div>
-                    </dl>
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-                    <div>
-                      <p className="text-lg font-bold text-slate-900 dark:text-white">
-                        {formatCurrency(event.price_cents)}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {event.seats_available} of {event.total_seats} seats left
-                      </p>
-                    </div>
-                    <Button
-                      disabled={!availability.bookable}
-                      onClick={() => setSelectedEvent(event)}
-                    >
-                      {buttonLabel}
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          <Pagination
-            page={filters.page}
-            totalPages={totalPages}
-            total={total}
-            itemLabel="events"
-            onPageChange={(nextPage) =>
-              setFilters((prev) => ({ ...prev, page: nextPage }))
-            }
-          />
-        </>
-      )}
-
+      {/* key={selectedEvent.id} resets internal modal quantity and error state per event. */}
       {selectedEvent ? (
         <BookingModal
           key={selectedEvent.id}

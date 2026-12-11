@@ -32,26 +32,27 @@ export default function MyBookingsPage() {
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">My Bookings</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Review your reservations or cancel confirmed bookings before the event starts.
-        </p>
-      </div>
-
-      {isLoading ? (
+  function renderBookingsList() {
+    if (isLoading) {
+      return (
         <div className="space-y-4">
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
         </div>
-      ) : isError ? (
+      );
+    }
+
+    if (isError) {
+      return (
         <EmptyState
           title="Could not load bookings"
           description={error?.message ?? "Please try again."}
         />
-      ) : bookings.length === 0 ? (
+      );
+    }
+
+    if (bookings.length === 0) {
+      return (
         <EmptyState
           title="No bookings yet"
           description="Browse upcoming events and reserve your first ticket."
@@ -61,69 +62,82 @@ export default function MyBookingsPage() {
             </Link>
           }
         />
-      ) : (
-        <div className="space-y-4">
-          {bookings.map((booking) => {
-            const event = booking.event;
-            const started = event ? isEventStarted(event.starts_at) : true;
-            const canCancel = booking.status === "confirmed" && !started;
+      );
+    }
 
-            return (
-              <Card key={booking.id} className="p-5">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                        {event?.name ?? `Event #${booking.event_id}`}
-                      </h2>
-                      <Badge
-                        variant={booking.status === "confirmed" ? "success" : "neutral"}
-                      >
-                        {booking.status === "confirmed" ? "Confirmed" : "Cancelled"}
-                      </Badge>
-                    </div>
+    return (
+      <div className="space-y-4">
+        {bookings.map((booking) => {
+          const event = booking.event;
+          // Fail closed when event snapshot is absent so stale bookings cannot be cancelled blind.
+          const started = event ? isEventStarted(event.starts_at) : true;
+          const canCancel = booking.status === "confirmed" && !started;
 
-                    {event ? (
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
-                        <span className="inline-flex items-center gap-1.5">
-                          <MapPin className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                          {event.venue}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Calendar
-                            className="h-4 w-4 text-slate-400"
-                            aria-hidden="true"
-                          />
-                          {formatDateTime(event.starts_at)}
-                        </span>
-                      </div>
-                    ) : null}
-
-                    <p className="text-sm text-slate-600 dark:text-slate-400">
-                      {booking.tickets} ticket(s) ×{" "}
-                      {formatCurrency(booking.unit_price_cents)} ={" "}
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        {formatCurrency(booking.total_cents)}
-                      </span>{" "}
-                      · Booked {formatDateTime(booking.booked_at)}
-                    </p>
+          return (
+            <Card key={booking.id} className="p-5">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                      {event?.name ?? `Event #${booking.event_id}`}
+                    </h2>
+                    <Badge
+                      variant={booking.status === "confirmed" ? "success" : "neutral"}
+                    >
+                      {booking.status === "confirmed" ? "Confirmed" : "Cancelled"}
+                    </Badge>
                   </div>
 
-                  {canCancel ? (
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => setConfirmTarget(booking)}
-                    >
-                      Cancel booking
-                    </Button>
+                  {event ? (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                        {event.venue}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                        {formatDateTime(event.starts_at)}
+                      </span>
+                    </div>
                   ) : null}
+
+                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                    {booking.tickets} ticket(s) ×{" "}
+                    {formatCurrency(booking.unit_price_cents)} ={" "}
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {formatCurrency(booking.total_cents)}
+                    </span>{" "}
+                    · Booked {formatDateTime(booking.booked_at)}
+                  </p>
                 </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+
+                {canCancel ? (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => setConfirmTarget(booking)}
+                  >
+                    Cancel booking
+                  </Button>
+                ) : null}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">My Bookings</h1>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          Review your reservations or cancel confirmed bookings before the event starts.
+        </p>
+      </div>
+
+      {renderBookingsList()}
 
       <ConfirmModal
         isOpen={Boolean(confirmTarget)}

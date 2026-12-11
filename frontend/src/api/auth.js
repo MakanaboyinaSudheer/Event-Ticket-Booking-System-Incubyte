@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "./client.js";
 
+// Auth endpoints use skipUnauthorizedHook: true so expected 401 responses (initial /me
+// check or wrong login credentials) never trigger a forced "session expired" redirect.
 export function fetchCurrentUser() {
   return apiRequest("/api/auth/me", { skipUnauthorizedHook: true });
 }

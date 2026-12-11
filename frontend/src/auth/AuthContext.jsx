@@ -16,9 +16,17 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children, initialUser = undefined }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Tests inject initialUser (user object or null) to skip the mount /api/auth/me probe.
   const [user, setUser] = useState(initialUser ?? null);
   const [isInitializing, setIsInitializing] = useState(initialUser === undefined);
   const [sessionMessage, setSessionMessage] = useState(null);
+
+  const clearClientAuth = useCallback(() => {
+    setUser(null);
+    setActiveSession(false);
+    // Discard cached personal bookings so another user on the same browser never sees them.
+    queryClient.removeQueries({ queryKey: ["bookings"] });
+  }, [queryClient]);
 
   useEffect(() => {
     setActiveSession(Boolean(user));
@@ -28,18 +36,17 @@ export function AuthProvider({ children, initialUser = undefined }) {
     if (initialUser !== undefined) {
       return undefined;
     }
+    // Ignore stale async results if the provider unmounts (e.g. StrictMode double-effect).
     let cancelled = false;
     fetchCurrentUser()
       .then((me) => {
         if (!cancelled && me) {
           setUser(me);
-          setActiveSession(true);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setUser(null);
-          setActiveSession(false);
         }
       })
       .finally(() => {
@@ -59,27 +66,23 @@ export function AuthProvider({ children, initialUser = undefined }) {
   }, []);
 
   const logout = useCallback(async () => {
-    setUser(null);
-    setActiveSession(false);
-    queryClient.removeQueries({ queryKey: ["bookings"] });
+    clearClientAuth();
     try {
       await logoutRequest();
     } catch {
       // Clear client state even if the cookie already expired
     }
-  }, [queryClient]);
+  }, [clearClientAuth]);
 
   const clearSessionMessage = useCallback(() => {
     setSessionMessage(null);
   }, []);
 
   const handleSessionExpired = useCallback(() => {
-    setUser(null);
-    setActiveSession(false);
-    queryClient.removeQueries({ queryKey: ["bookings"] });
+    clearClientAuth();
     setSessionMessage("Your session expired. Please log in again.");
     navigate("/login", { replace: true });
-  }, [navigate, queryClient]);
+  }, [clearClientAuth, navigate]);
 
   useEffect(() => {
     setUnauthorizedHandler(handleSessionExpired);

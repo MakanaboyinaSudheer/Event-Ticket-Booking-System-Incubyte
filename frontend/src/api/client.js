@@ -53,6 +53,7 @@ export async function apiRequest(
     requestHeaders["Content-Type"] = "application/json";
   }
   if (MUTATING_METHODS.has(upperMethod) && !requestHeaders["X-CSRF-Token"]) {
+    // Double-submit CSRF protection: mirror readable csrf_token cookie into header.
     const csrfToken = getCookie("csrf_token");
     if (csrfToken) {
       requestHeaders["X-CSRF-Token"] = csrfToken;
@@ -70,6 +71,7 @@ export async function apiRequest(
     return null;
   }
 
+  // Read as text first so non-JSON error responses (e.g. proxy HTML) still throw cleanly.
   const text = await response.text();
   let data = null;
   if (text) {
@@ -81,13 +83,14 @@ export async function apiRequest(
   }
 
   if (!response.ok) {
-    const err = data?.error ?? {};
+    const serverError = data?.error ?? {};
     const apiError = new ApiError({
       status: response.status,
-      code: err.code ?? "REQUEST_FAILED",
-      message: err.message ?? `Request failed with status ${response.status}.`,
-      details: err.details ?? null,
+      code: serverError.code ?? "REQUEST_FAILED",
+      message: serverError.message ?? `Request failed with status ${response.status}.`,
+      details: serverError.details ?? null,
     });
+    // Only trigger session-expired redirect when an authenticated session dropped (not on /me probe).
     if (
       response.status === 401 &&
       activeSession &&

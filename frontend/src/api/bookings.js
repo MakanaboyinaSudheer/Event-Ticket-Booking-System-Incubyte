@@ -16,6 +16,7 @@ export function useBookTicketsMutation() {
       apiRequest(`/api/events/${eventId}/book`, {
         method: "POST",
         body: { tickets },
+        // Idempotency-Key lets retries of the exact same booking return safely without double-charging.
         headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
       }),
     onSuccess: (_data, variables) => {
@@ -35,8 +36,11 @@ export function useCancelBookingMutation() {
         method: "POST",
       }),
     onMutate: async (bookingId) => {
+      // Cancel in-flight booking queries and snapshot every cached page for rollback on failure.
       await queryClient.cancelQueries({ queryKey: ["bookings", "me"] });
-      const previous = queryClient.getQueriesData({ queryKey: ["bookings", "me"] });
+      const previousSnapshots = queryClient.getQueriesData({
+        queryKey: ["bookings", "me"],
+      });
       queryClient.setQueriesData({ queryKey: ["bookings", "me"] }, (old) => {
         if (!old?.items) return old;
         return {
@@ -46,16 +50,17 @@ export function useCancelBookingMutation() {
           ),
         };
       });
-      return { previous };
+      return { previousSnapshots };
     },
     onError: (_err, _bookingId, context) => {
-      if (context?.previous) {
-        for (const [key, data] of context.previous) {
+      if (context?.previousSnapshots) {
+        for (const [key, data] of context.previousSnapshots) {
           queryClient.setQueryData(key, data);
         }
       }
     },
     onSettled: () => {
+      // Refresh bookings, public seat counts, and admin totals regardless of outcome.
       queryClient.invalidateQueries({ queryKey: ["bookings", "me"] });
       queryClient.invalidateQueries({ queryKey: ["events"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "dashboard-stats"] });

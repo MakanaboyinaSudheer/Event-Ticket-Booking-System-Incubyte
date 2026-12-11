@@ -30,36 +30,63 @@ export default function AdminDashboardPage() {
   const addSeatsMutation = useAddSeatsMutation();
 
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
   const [seatsTarget, setSeatsTarget] = useState(null);
   const [seatsCount, setSeatsCount] = useState("10");
-  const [modalError, setModalError] = useState(null);
+  const [addSeatsError, setAddSeatsError] = useState(null);
 
   const events = data?.items ?? [];
   const totalEventsCount = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalEventsCount / ADMIN_PAGE_LIMIT));
-  const totalEventsStat = stats?.total_events ?? totalEventsCount;
-  const totalBooked = stats?.total_booked ?? 0;
-  const totalAvailable = stats?.total_available ?? 0;
+  // Fall back to the paginated total only while the dedicated stats request is loading.
+  const summaryCards = [
+    {
+      label: "Total events",
+      value: stats?.total_events ?? totalEventsCount,
+      valueClass: "text-slate-900 dark:text-white",
+    },
+    {
+      label: "Seats booked",
+      value: stats?.total_booked ?? 0,
+      valueClass: "text-indigo-600 dark:text-indigo-400",
+    },
+    {
+      label: "Seats available",
+      value: stats?.total_available ?? 0,
+      valueClass: "text-emerald-600 dark:text-emerald-400",
+    },
+  ];
+
+  function openAddSeatsModal(event) {
+    setAddSeatsError(null);
+    setSeatsCount("10");
+    setSeatsTarget(event);
+  }
+
+  function openDeleteModal(event) {
+    setDeleteError(null);
+    setDeleteTarget(event);
+  }
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
-    setModalError(null);
+    setDeleteError(null);
     try {
       await deleteMutation.mutateAsync(deleteTarget.id);
       showToast(`Deleted "${deleteTarget.name}".`, "success");
       setDeleteTarget(null);
     } catch (err) {
-      setModalError(err.message ?? "Could not delete event.");
+      setDeleteError(err.message ?? "Could not delete event.");
     }
   }
 
   async function handleAddSeats(e) {
     e.preventDefault();
     if (!seatsTarget) return;
-    setModalError(null);
+    setAddSeatsError(null);
     const parsed = Number.parseInt(seatsCount, 10);
     if (!Number.isInteger(parsed) || parsed < 1) {
-      setModalError("Seats to add must be a whole number of at least 1.");
+      setAddSeatsError("Seats to add must be a whole number of at least 1.");
       return;
     }
     try {
@@ -67,8 +94,106 @@ export default function AdminDashboardPage() {
       showToast(`Added ${parsed} seats to "${seatsTarget.name}".`, "success");
       setSeatsTarget(null);
     } catch (err) {
-      setModalError(err.message ?? "Could not add seats.");
+      setAddSeatsError(err.message ?? "Could not add seats.");
     }
+  }
+
+  function renderEventsContent() {
+    if (isLoading) {
+      return <Skeleton className="h-64" />;
+    }
+
+    if (events.length === 0) {
+      return (
+        <EmptyState
+          title="No upcoming events"
+          description="Create your first event to start accepting ticket bookings."
+          action={
+            <Link to="/admin/events/new">
+              <Button>Create event</Button>
+            </Link>
+          }
+        />
+      );
+    }
+
+    return (
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] divide-y divide-slate-200 text-left text-sm dark:divide-slate-800">
+            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+              <tr>
+                <th className="px-4 py-3">Event</th>
+                <th className="px-4 py-3">Date &amp; Time</th>
+                <th className="px-4 py-3">Price</th>
+                <th className="px-4 py-3">Seats</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              {events.map((ev) => (
+                <tr
+                  key={ev.id}
+                  className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                >
+                  <td className="px-4 py-3">
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">
+                      {ev.name}
+                    </p>
+                    <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="font-mono">{ev.event_code}</span>
+                      <Badge variant="info" className="capitalize">
+                        {ev.category}
+                      </Badge>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                    {formatDateTime(ev.starts_at)}
+                  </td>
+                  <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+                    {formatCurrency(ev.price_cents)}
+                  </td>
+                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                    {ev.seats_available} / {ev.total_seats}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openAddSeatsModal(ev)}
+                      >
+                        Add seats
+                      </Button>
+                      <Link to={`/admin/events/${ev.id}`}>
+                        <Button variant="ghost" size="sm">
+                          Edit
+                        </Button>
+                      </Link>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => openDeleteModal(ev)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          total={totalEventsCount}
+          itemLabel="events"
+          className="px-4 pb-4"
+          onPageChange={setPage}
+        />
+      </Card>
+    );
   }
 
   return (
@@ -91,131 +216,17 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
-            Total events
-          </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
-            {totalEventsStat}
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
-            Seats booked
-          </p>
-          <p className="mt-1 text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-            {totalBooked}
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
-            Seats available
-          </p>
-          <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-            {totalAvailable}
-          </p>
-        </Card>
+        {summaryCards.map((card) => (
+          <Card key={card.label} className="p-4">
+            <p className="text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
+              {card.label}
+            </p>
+            <p className={`mt-1 text-2xl font-bold ${card.valueClass}`}>{card.value}</p>
+          </Card>
+        ))}
       </div>
 
-      {isLoading ? (
-        <Skeleton className="h-64" />
-      ) : events.length === 0 ? (
-        <EmptyState
-          title="No upcoming events"
-          description="Create your first event to start accepting ticket bookings."
-          action={
-            <Link to="/admin/events/new">
-              <Button>Create event</Button>
-            </Link>
-          }
-        />
-      ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] divide-y divide-slate-200 text-left text-sm dark:divide-slate-800">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-                <tr>
-                  <th className="px-4 py-3">Event</th>
-                  <th className="px-4 py-3">Date &amp; Time</th>
-                  <th className="px-4 py-3">Price</th>
-                  <th className="px-4 py-3">Seats</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {events.map((ev) => (
-                  <tr
-                    key={ev.id}
-                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
-                  >
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">
-                        {ev.name}
-                      </p>
-                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-mono">{ev.event_code}</span>
-                        <Badge variant="info" className="capitalize">
-                          {ev.category}
-                        </Badge>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                      {formatDateTime(ev.starts_at)}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
-                      {formatCurrency(ev.price_cents)}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                      {ev.seats_available} / {ev.total_seats}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setModalError(null);
-                            setSeatsCount("10");
-                            setSeatsTarget(ev);
-                          }}
-                        >
-                          Add seats
-                        </Button>
-                        <Link to={`/admin/events/${ev.id}`}>
-                          <Button variant="ghost" size="sm">
-                            Edit
-                          </Button>
-                        </Link>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          onClick={() => {
-                            setModalError(null);
-                            setDeleteTarget(ev);
-                          }}
-                        >
-                          Delete
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {totalPages > 1 ? (
-            <div className="px-4 pb-4">
-              <Pagination
-                page={page}
-                totalPages={totalPages}
-                total={totalEventsCount}
-                itemLabel="events"
-                onPageChange={setPage}
-              />
-            </div>
-          ) : null}
-        </Card>
-      )}
+      {renderEventsContent()}
 
       <Modal
         isOpen={Boolean(seatsTarget)}
@@ -233,12 +244,12 @@ export default function AdminDashboardPage() {
             value={seatsCount}
             onChange={(e) => setSeatsCount(e.target.value)}
           />
-          {modalError ? (
+          {addSeatsError ? (
             <p
               role="alert"
               className="text-sm font-medium text-rose-600 dark:text-rose-400"
             >
-              {modalError}
+              {addSeatsError}
             </p>
           ) : null}
           <div className="flex justify-end gap-2">
@@ -255,7 +266,7 @@ export default function AdminDashboardPage() {
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
         title="Delete event"
-        error={modalError}
+        error={deleteError}
         confirmLabel="Confirm delete"
         pendingLabel="Deleting..."
         isPending={deleteMutation.isPending}

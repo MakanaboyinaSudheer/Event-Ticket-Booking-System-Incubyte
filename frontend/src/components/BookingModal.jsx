@@ -15,6 +15,7 @@ function createIdempotencyKey() {
   return `book-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+// Callers render BookingModal conditionally with key={event.id} so state resets on close/switch.
 export default function BookingModal({ event, isOpen, onClose }) {
   const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
@@ -22,6 +23,7 @@ export default function BookingModal({ event, isOpen, onClose }) {
 
   const maxSeats = Math.max(1, event?.seats_available ?? 1);
   const [tickets, setTickets] = useState(1);
+  // Keep one idempotencyKey while retrying the same ticket count; rotate only when quantity changes.
   const [idempotencyKey, setIdempotencyKey] = useState(createIdempotencyKey);
   const [errorMessage, setErrorMessage] = useState(null);
 
@@ -31,6 +33,13 @@ export default function BookingModal({ event, isOpen, onClose }) {
     const clamped = Math.max(1, Math.min(maxSeats, nextValue));
     setTickets(clamped);
     setIdempotencyKey(createIdempotencyKey());
+  }
+
+  function handleTicketInputChange(e) {
+    const parsed = Number.parseInt(e.target.value, 10);
+    if (!Number.isNaN(parsed)) {
+      updateQuantity(parsed);
+    }
   }
 
   async function handleConfirm(e) {
@@ -102,10 +111,7 @@ export default function BookingModal({ event, isOpen, onClose }) {
                   min={1}
                   max={maxSeats}
                   value={tickets}
-                  onChange={(e) => {
-                    const parsed = Number.parseInt(e.target.value, 10);
-                    if (!Number.isNaN(parsed)) updateQuantity(parsed);
-                  }}
+                  onChange={handleTicketInputChange}
                   className="w-20 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-center text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
                 <Button
