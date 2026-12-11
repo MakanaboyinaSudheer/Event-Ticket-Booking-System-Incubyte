@@ -11,3 +11,6 @@ Rules:
 - If a tool cannot export its history, paste a complete copy of each conversation into a file here and name the tool in the file name.
 
 Tools used so far: Claude Code (Claude Haiku 5.5), Antigravity (Gemini).
+
+Archived files:
+- `2026-12-11-antigravity-session.jsonl` — Full unedited Antigravity (Gemini) implementation and verification session log.
