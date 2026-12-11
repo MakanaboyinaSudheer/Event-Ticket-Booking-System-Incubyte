@@ -19,6 +19,8 @@ The documents follow the software lifecycle. Read them in this order:
 | 3 | [03-development-and-implementation.md](03-development-and-implementation.md) | Development and implementation | How the code is written, organised, versioned, and reviewed |
 | 4 | [04-testing-and-quality-assurance.md](04-testing-and-quality-assurance.md) | Software testing and quality assurance | How correctness is proven: test levels, test cases, defect handling |
 | 5 | [05-deployment-maintenance-and-handover.md](05-deployment-maintenance-and-handover.md) | Deployment, maintenance, and handover | How the system is released, run, supported, and passed on |
+| — | [CODE_WALKTHROUGH.md](CODE_WALKTHROUGH.md) | Developer walkthrough | End-to-end guide covering architecture, folders, auth/CSRF, booking concurrency, DB/Redis, and local setup/testing |
+| — | [IMPORTANT_CODE_EXPLANATIONS.md](IMPORTANT_CODE_EXPLANATIONS.md) | Core logic & interview reference | Input/output/step-by-step explanations of critical functions and invariants |
 
 ## Related files outside this folder
 
