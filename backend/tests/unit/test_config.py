@@ -66,3 +66,38 @@ def test_rejects_non_positive_jwt_ttl() -> None:
         load_settings(environ=env, env_file=None)
 
     assert "JWT_TTL_MINUTES" in str(exc_info.value)
+
+
+def test_production_requires_strong_jwt_secret_and_sets_safe_security_defaults() -> None:
+    weak_env = _valid_env()
+    weak_env["APP_ENV"] = "production"
+    weak_env["JWT_SECRET"] = "too-short-secret"
+
+    with pytest.raises(ConfigurationError) as exc_info:
+        load_settings(environ=weak_env, env_file=None)
+    assert "JWT_SECRET" in str(exc_info.value)
+
+    placeholder_env = _valid_env()
+    placeholder_env["APP_ENV"] = "production"
+    placeholder_env["JWT_SECRET"] = "change-me-to-a-long-random-value-0123456789"
+    with pytest.raises(ConfigurationError):
+        load_settings(environ=placeholder_env, env_file=None)
+
+    prod_env = _valid_env()
+    prod_env["APP_ENV"] = "production"
+    prod_settings = load_settings(environ=prod_env, env_file=None)
+    assert prod_settings.enable_demo_seed is False
+    assert prod_settings.auth_rate_limit_fail_closed is True
+
+    dev_env = _valid_env()
+    dev_env["APP_ENV"] = "development"
+    dev_settings = load_settings(environ=dev_env, env_file=None)
+    assert dev_settings.enable_demo_seed is True
+    assert dev_settings.auth_rate_limit_fail_closed is False
+
+    override_env = dict(prod_env)
+    override_env["ENABLE_DEMO_SEED"] = "true"
+    override_env["AUTH_RATE_LIMIT_FAIL_CLOSED"] = "false"
+    overridden = load_settings(environ=override_env, env_file=None)
+    assert overridden.enable_demo_seed is True
+    assert overridden.auth_rate_limit_fail_closed is False

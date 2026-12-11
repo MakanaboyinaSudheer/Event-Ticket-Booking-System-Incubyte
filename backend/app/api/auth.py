@@ -32,6 +32,7 @@ def _check_auth_rate_limit(
         key_prefix="auth",
         client_ip=client_ip,
         limit_per_minute=settings.auth_rate_limit_per_minute,
+        fail_closed=settings.auth_rate_limit_fail_closed,
     )
 
 

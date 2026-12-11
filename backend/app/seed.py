@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import load_settings
+from app.config import ConfigurationError, load_settings
 from app.domain.records import EventCategory, UserRole
 from app.infrastructure.database import create_db_engine, create_session_factory
 from app.models.event import EventModel
@@ -166,13 +166,29 @@ def _ensure_user(
     )
 
 
+def _validate_production_admin(admin_email: str | None, admin_password: str | None) -> None:
+    if not admin_email or not admin_email.strip():
+        raise ConfigurationError("SEED_ADMIN_EMAIL is required when seeding production.")
+    if not admin_password or len(admin_password) < 12 or "change-me" in admin_password.lower():
+        raise ConfigurationError(
+            "SEED_ADMIN_PASSWORD must be at least 12 characters and non-placeholder in production."
+        )
+
+
 def seed_database(
     session: Session,
     *,
+    app_env: str = "development",
+    enable_demo_seed: bool | None = None,
     admin_email: str | None,
     admin_password: str | None,
 ) -> None:
-    """Insert initial admin, demo user, and sample events idempotently."""
+    """Insert initial admin and (in non-production or explicit opt-in) demo data idempotently."""
+    should_seed_demo = (app_env != "production") if enable_demo_seed is None else enable_demo_seed
+
+    if app_env == "production":
+        _validate_production_admin(admin_email, admin_password)
+
     if admin_email and admin_password:
         _ensure_user(
             session,
@@ -182,33 +198,36 @@ def seed_database(
             role=UserRole.ADMIN,
         )
 
-    _ensure_user(
-        session,
-        name="Demo Customer",
-        email=DEMO_USER_EMAIL,
-        password=DEMO_USER_PASSWORD,
-        role=UserRole.USER,
-    )
-
-    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-    for spec in _SAMPLE_EVENTS:
-        code = str(spec["event_code"])
-        exists = session.scalars(select(EventModel).where(EventModel.event_code == code)).first()
-        if exists is not None:
-            continue
-        days_ahead = int(spec["days_ahead"])  # type: ignore[arg-type]
-        session.add(
-            EventModel(
-                event_code=code,
-                name=str(spec["name"]),
-                venue=str(spec["venue"]),
-                category=spec["category"],  # type: ignore[arg-type]
-                starts_at=now + timedelta(days=days_ahead, hours=18),
-                price_cents=int(spec["price_cents"]),  # type: ignore[arg-type]
-                total_seats=int(spec["total_seats"]),  # type: ignore[arg-type]
-                seats_available=int(spec["seats_available"]),  # type: ignore[arg-type]
-            )
+    if should_seed_demo:
+        _ensure_user(
+            session,
+            name="Demo Customer",
+            email=DEMO_USER_EMAIL,
+            password=DEMO_USER_PASSWORD,
+            role=UserRole.USER,
         )
+
+        now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+        for spec in _SAMPLE_EVENTS:
+            code = str(spec["event_code"])
+            exists = session.scalars(
+                select(EventModel).where(EventModel.event_code == code)
+            ).first()
+            if exists is not None:
+                continue
+            days_ahead = int(spec["days_ahead"])  # type: ignore[arg-type]
+            session.add(
+                EventModel(
+                    event_code=code,
+                    name=str(spec["name"]),
+                    venue=str(spec["venue"]),
+                    category=spec["category"],  # type: ignore[arg-type]
+                    starts_at=now + timedelta(days=days_ahead, hours=18),
+                    price_cents=int(spec["price_cents"]),  # type: ignore[arg-type]
+                    total_seats=int(spec["total_seats"]),  # type: ignore[arg-type]
+                    seats_available=int(spec["seats_available"]),  # type: ignore[arg-type]
+                )
+            )
 
     session.commit()
 
@@ -222,6 +241,8 @@ def main() -> None:
         with session_factory() as session:
             seed_database(
                 session,
+                app_env=settings.app_env,
+                enable_demo_seed=settings.enable_demo_seed,
                 admin_email=settings.seed_admin_email,
                 admin_password=settings.seed_admin_password,
             )

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import Engine
 
 from app.config import Settings
@@ -76,6 +78,92 @@ def test_auth_endpoints_are_rate_limited_via_redis(
     finally:
         redis_client.flushdb()
         redis_client.close()
+
+
+def test_auth_rate_limiter_fails_closed_when_configured_and_recovers(
+    api_settings: Settings,
+    api_engine: Engine,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """When Redis fails and fail_closed=True, auth returns 503 and recovers once Redis returns."""
+    strict_settings = Settings(
+        app_env="production",
+        database_url=api_settings.database_url,
+        redis_url=api_settings.redis_url,
+        jwt_secret=api_settings.jwt_secret,
+        jwt_ttl_minutes=60,
+        log_level="INFO",
+        port=api_settings.port,
+        auth_rate_limit_per_minute=5,
+        auth_rate_limit_fail_closed=True,
+    )
+    flaky_redis = MagicMock()
+    flaky_redis.incr.side_effect = RedisConnectionError("redis unreachable")
+
+    app = create_app(
+        settings=strict_settings,
+        session_factory=create_session_factory(api_engine),
+        redis_client=flaky_redis,
+    )
+
+    with TestClient(app) as client:
+        with caplog.at_level(logging.ERROR):
+            blocked = client.post(
+                "/api/auth/login",
+                json={"email": "nobody@test.local", "password": "wrong"},
+            )
+        assert blocked.status_code == 503
+        assert blocked.json()["error"]["code"] == "RATE_LIMITER_UNAVAILABLE"
+        assert any("rate limiter" in r.getMessage().lower() for r in caplog.records)
+
+        # Public event listing / non-auth paths remain available during Redis outage
+        events_resp = client.get("/api/events")
+        assert events_resp.status_code == 200
+
+        # Recovery when Redis comes back
+        flaky_redis.incr.side_effect = None
+        flaky_redis.incr.return_value = 1
+        recovered = client.post(
+            "/api/auth/login",
+            json={"email": "nobody@test.local", "password": "wrong"},
+        )
+        assert recovered.status_code == 401
+        assert recovered.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+def test_auth_rate_limiter_fails_open_when_configured_and_logs_warning(
+    api_settings: Settings,
+    api_engine: Engine,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """When fail_closed=False, Redis outage logs warning and allows auth request."""
+    dev_settings = Settings(
+        app_env="development",
+        database_url=api_settings.database_url,
+        redis_url=api_settings.redis_url,
+        jwt_secret=api_settings.jwt_secret,
+        jwt_ttl_minutes=60,
+        log_level="INFO",
+        port=api_settings.port,
+        auth_rate_limit_per_minute=5,
+        auth_rate_limit_fail_closed=False,
+    )
+    down_redis = MagicMock()
+    down_redis.incr.side_effect = RedisConnectionError("redis down")
+
+    app = create_app(
+        settings=dev_settings,
+        session_factory=create_session_factory(api_engine),
+        redis_client=down_redis,
+    )
+
+    with TestClient(app) as client, caplog.at_level(logging.WARNING):
+        resp = client.post(
+            "/api/auth/login",
+            json={"email": "nobody@test.local", "password": "wrong"},
+        )
+    assert resp.status_code == 401
+    assert any("fail-open" in r.getMessage().lower() for r in caplog.records)
 
 
 def test_serves_built_spa_index_and_client_routes_from_static_dir(

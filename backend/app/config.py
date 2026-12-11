@@ -34,6 +34,8 @@ class Settings:
     seed_admin_password: str | None = None
     test_database_url: str | None = None
     auth_rate_limit_per_minute: int = 30
+    auth_rate_limit_fail_closed: bool = False
+    enable_demo_seed: bool = False
     static_dir: str | None = None
 
 
@@ -81,6 +83,18 @@ def _parse_positive_int(source: Mapping[str, str], name: str, default: int) -> i
     return parsed
 
 
+def _parse_bool(source: Mapping[str, str], name: str, default: bool) -> bool:
+    raw = source.get(name)
+    if raw is None or not raw.strip():
+        return default
+    lowered = raw.strip().lower()
+    if lowered in {"1", "true", "yes", "on"}:
+        return True
+    if lowered in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigurationError(f"Invalid boolean setting {name}: {raw!r}")
+
+
 def load_settings(
     *,
     environ: Mapping[str, str] | None = None,
@@ -115,9 +129,26 @@ def load_settings(
     redis_url = _require_non_empty(merged, "REDIS_URL")
     jwt_secret = _require_non_empty(merged, "JWT_SECRET")
 
+    if app_env == "production" and (
+        len(jwt_secret.encode("utf-8")) < 32 or "change-me" in jwt_secret.lower()
+    ):
+        raise ConfigurationError(
+            "JWT_SECRET must be at least 32 bytes and not a placeholder in production."
+        )
+
     jwt_ttl_minutes = _parse_positive_int(merged, "JWT_TTL_MINUTES", default=60)
     port = _parse_positive_int(merged, "PORT", default=8000)
     auth_rate_limit = _parse_positive_int(merged, "AUTH_RATE_LIMIT_PER_MINUTE", default=30)
+    auth_fail_closed = _parse_bool(
+        merged,
+        "AUTH_RATE_LIMIT_FAIL_CLOSED",
+        default=(app_env == "production"),
+    )
+    enable_demo_seed = _parse_bool(
+        merged,
+        "ENABLE_DEMO_SEED",
+        default=(app_env != "production"),
+    )
 
     log_level = merged.get("LOG_LEVEL", "INFO").strip().upper() or "INFO"
     if log_level not in _VALID_LOG_LEVELS:
@@ -142,5 +173,7 @@ def load_settings(
         seed_admin_password=seed_admin_password if seed_admin_password else None,
         test_database_url=test_database_url.strip() if test_database_url else None,
         auth_rate_limit_per_minute=auth_rate_limit,
+        auth_rate_limit_fail_closed=auth_fail_closed,
+        enable_demo_seed=enable_demo_seed,
         static_dir=static_dir.strip() if static_dir else None,
     )

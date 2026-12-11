@@ -58,6 +58,12 @@ class RateLimitedError(DomainError):
     code = "RATE_LIMITED"
 
 
+class RateLimiterUnavailableError(DomainError):
+    """Rate-limiter backend is unavailable under fail-closed policy."""
+
+    code = "RATE_LIMITER_UNAVAILABLE"
+
+
 class InvalidTicketCountError(DomainError):
     """BR-02: ticket count must be a whole number of at least 1."""
 

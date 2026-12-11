@@ -22,6 +22,7 @@ from app.domain.errors import (
     InvalidTicketCountError,
     NotFoundError,
     RateLimitedError,
+    RateLimiterUnavailableError,
     SeatInvariantError,
     SeatsBelowBookedError,
     SeatsInsufficientError,
@@ -48,6 +49,7 @@ _DOMAIN_ERROR_STATUS: dict[type[DomainError], int] = {
     SeatsBelowBookedError: status.HTTP_409_CONFLICT,
     IdempotencyConflictError: status.HTTP_409_CONFLICT,
     RateLimitedError: status.HTTP_429_TOO_MANY_REQUESTS,
+    RateLimiterUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     SeatInvariantError: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
 
