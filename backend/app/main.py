@@ -10,9 +10,11 @@ from collections.abc import Callable
 
 from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
+from redis import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import router as auth_router
+from app.api.bookings import router as bookings_router
 from app.api.errors import register_exception_handlers
 from app.api.events import router as events_router
 from app.config import Settings, load_settings
@@ -22,6 +24,7 @@ from app.infrastructure.database import (
     create_db_engine,
     create_session_factory,
 )
+from app.infrastructure.redis import create_redis_client
 
 
 def create_app(
@@ -29,6 +32,7 @@ def create_app(
     settings: Settings | None = None,
     session_factory: sessionmaker[Session] | None = None,
     clock: Clock | None = None,
+    redis_client: Redis | None = None,
     db_health_check: Callable[[], bool] | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
@@ -65,10 +69,16 @@ def create_app(
     application.state.settings = resolved_settings
     application.state.session_factory = resolved_session_factory
     application.state.clock = resolved_clock
+    application.state.redis_client = (
+        redis_client
+        if redis_client is not None
+        else create_redis_client(resolved_settings.redis_url)
+    )
 
     register_exception_handlers(application)
     application.include_router(auth_router)
     application.include_router(events_router)
+    application.include_router(bookings_router)
 
     @application.get("/api/health", tags=["system"])
     def health() -> JSONResponse:

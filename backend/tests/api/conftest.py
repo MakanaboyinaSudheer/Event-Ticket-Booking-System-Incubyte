@@ -14,6 +14,7 @@ from sqlalchemy import Engine, text
 
 from app.config import Settings, load_settings
 from app.infrastructure.database import create_db_engine, create_session_factory
+from app.infrastructure.redis import create_redis_client
 from app.main import create_app
 from tests.support.fixed_clock import FixedClock
 
@@ -27,10 +28,11 @@ def api_settings() -> Settings:
     target_url = base.test_database_url or base.database_url
     if "tickets_test" not in target_url:
         pytest.fail(f"Refusing to run API tests against non-test DB: {target_url}")
+    redis_url = base.redis_url.rsplit("/", 1)[0] + "/1"
     return Settings(
         app_env="test",
         database_url=target_url,
-        redis_url=base.redis_url,
+        redis_url=redis_url,
         jwt_secret="api-test-secret-key-with-at-least-32-bytes",
         jwt_ttl_minutes=60,
         log_level="WARNING",
@@ -65,13 +67,18 @@ def api_client(
 ) -> Iterator[TestClient]:
     """FastAPI TestClient backed by tickets_test with clean tables per test."""
     session_factory = create_session_factory(api_engine)
+    redis_client = create_redis_client(api_settings.redis_url)
+    redis_client.flushdb()
     app = create_app(
         settings=api_settings,
         session_factory=session_factory,
         clock=test_clock,
+        redis_client=redis_client,
     )
     with TestClient(app) as client:
         yield client
+    redis_client.flushdb()
+    redis_client.close()
     with api_engine.begin() as conn:
         conn.execute(text("DELETE FROM bookings"))
         conn.execute(text("DELETE FROM events"))

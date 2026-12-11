@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from typing import Annotated
 
 from fastapi import Depends, Header, Request
+from redis import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
@@ -36,9 +37,15 @@ def get_db_session(request: Request) -> Iterator[Session]:
         session.close()
 
 
+def get_redis_client(request: Request) -> Redis | None:
+    """Return the configured Redis client, if available."""
+    return getattr(request.app.state, "redis_client", None)
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 ClockDep = Annotated[Clock, Depends(get_clock)]
 SessionDep = Annotated[Session, Depends(get_db_session)]
+RedisDep = Annotated[Redis | None, Depends(get_redis_client)]
 
 
 def get_current_user(
