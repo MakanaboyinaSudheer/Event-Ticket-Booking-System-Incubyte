@@ -2,27 +2,20 @@
 
 from __future__ import annotations
 
-import contextlib
-import hashlib
-import json
 from dataclasses import dataclass
-from datetime import datetime
 
 from redis import Redis
-from redis.exceptions import RedisError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.bookings import (
     BookingRecord,
-    BookingStatus,
     cancel_booking,
     price_booking,
     validate_ticket_count,
 )
 from app.domain.clock import Clock
 from app.domain.errors import (
-    IdempotencyConflictError,
     InvalidTicketCountError,
     NotFoundError,
     SeatInvariantError,
@@ -34,8 +27,7 @@ from app.domain.records import EventRecord
 from app.domain.seats import SeatInventory
 from app.repositories.booking_repository import BookingRepository
 from app.repositories.event_repository import EventRepository
-
-IDEMPOTENCY_TTL_SECONDS = 86_400
+from app.services.idempotency import IdempotencyCoordinator
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,46 +36,6 @@ class BookingWithEvent:
 
     booking: BookingRecord
     event: EventRecord | None
-
-
-def _request_fingerprint(event_id: int, tickets: int) -> str:
-    raw = f"{event_id}:{tickets}".encode()
-    return hashlib.sha256(raw).hexdigest()
-
-
-def _serialize_booking(booking: BookingRecord, request_hash: str) -> str:
-    payload = {
-        "request_hash": request_hash,
-        "booking": {
-            "id": booking.id,
-            "user_id": booking.user_id,
-            "event_id": booking.event_id,
-            "tickets": booking.tickets,
-            "unit_price_cents": booking.unit_price_cents,
-            "total_cents": booking.total_cents,
-            "status": booking.status.value,
-            "booked_at": booking.booked_at.isoformat(),
-            "cancelled_at": booking.cancelled_at.isoformat() if booking.cancelled_at else None,
-        },
-    }
-    return json.dumps(payload)
-
-
-def _deserialize_booking(raw: str) -> tuple[str, BookingRecord]:
-    data = json.loads(raw)
-    b = data["booking"]
-    record = BookingRecord(
-        id=int(b["id"]),
-        user_id=int(b["user_id"]),
-        event_id=int(b["event_id"]),
-        tickets=int(b["tickets"]),
-        unit_price_cents=int(b["unit_price_cents"]),
-        total_cents=int(b["total_cents"]),
-        status=BookingStatus(b["status"]),
-        booked_at=datetime.fromisoformat(b["booked_at"]),
-        cancelled_at=(datetime.fromisoformat(b["cancelled_at"]) if b["cancelled_at"] else None),
-    )
-    return str(data["request_hash"]), record
 
 
 class BookingService:
@@ -97,73 +49,21 @@ class BookingService:
         session: Session,
         clock: Clock,
         redis_client: Redis | None = None,
+        idempotency: IdempotencyCoordinator | None = None,
     ) -> None:
         self._event_repo = event_repo
         self._booking_repo = booking_repo
         self._session = session
         self._clock = clock
-        self._redis = redis_client
+        self._idempotency = idempotency or IdempotencyCoordinator(
+            booking_repo=booking_repo,
+            redis_client=redis_client,
+        )
 
     def _require_valid_ticket_number(self, tickets: object) -> int:
         if isinstance(tickets, bool) or not isinstance(tickets, int) or tickets < 1:
             raise InvalidTicketCountError("Ticket count must be a whole number of at least 1.")
         return tickets
-
-    def _check_idempotency(
-        self,
-        *,
-        user_id: int,
-        event_id: int,
-        tickets: int,
-        idempotency_key: str,
-    ) -> BookingRecord | None:
-        req_hash = _request_fingerprint(event_id, tickets)
-        redis_key = f"idempotency:book:{user_id}:{idempotency_key}"
-
-        if self._redis is not None:
-            try:
-                cached = self._redis.get(redis_key)
-                if cached is not None:
-                    stored_hash, stored_booking = _deserialize_booking(str(cached))
-                    if stored_hash != req_hash:
-                        raise IdempotencyConflictError(
-                            "Idempotency-Key was already used with different request parameters."
-                        )
-                    return stored_booking
-            except RedisError:
-                pass
-
-        existing = self._booking_repo.get_by_idempotency_key(
-            user_id=user_id,
-            idempotency_key=idempotency_key,
-        )
-        if existing is not None:
-            if existing.event_id != event_id or existing.tickets != tickets:
-                raise IdempotencyConflictError(
-                    "Idempotency-Key was already used with different request parameters."
-                )
-            return existing
-        return None
-
-    def _store_idempotency(
-        self,
-        *,
-        user_id: int,
-        event_id: int,
-        tickets: int,
-        idempotency_key: str,
-        booking: BookingRecord,
-    ) -> None:
-        if self._redis is None:
-            return
-        req_hash = _request_fingerprint(event_id, tickets)
-        redis_key = f"idempotency:book:{user_id}:{idempotency_key}"
-        with contextlib.suppress(RedisError):
-            self._redis.setex(
-                redis_key,
-                IDEMPOTENCY_TTL_SECONDS,
-                _serialize_booking(booking, req_hash),
-            )
 
     def book_tickets(
         self,
@@ -184,7 +84,7 @@ class BookingService:
                     "Idempotency-Key must not exceed 64 characters.",
                     details={"field": "Idempotency-Key"},
                 )
-            cached_booking = self._check_idempotency(
+            cached_booking = self._idempotency.check(
                 user_id=user_id,
                 event_id=event_id,
                 tickets=ticket_count,
@@ -229,20 +129,18 @@ class BookingService:
         except IntegrityError as exc:
             self._session.rollback()
             if clean_key is not None:
-                existing = self._booking_repo.get_by_idempotency_key(
+                existing = self._idempotency.resolve_unique_violation(
                     user_id=user_id,
+                    event_id=event_id,
+                    tickets=ticket_count,
                     idempotency_key=clean_key,
                 )
                 if existing is not None:
-                    if existing.event_id != event_id or existing.tickets != ticket_count:
-                        raise IdempotencyConflictError(
-                            "Idempotency-Key was already used with different request parameters."
-                        ) from exc
                     return existing
             raise exc
 
         if clean_key is not None:
-            self._store_idempotency(
+            self._idempotency.store(
                 user_id=user_id,
                 event_id=event_id,
                 tickets=ticket_count,
@@ -277,14 +175,15 @@ class BookingService:
         limit: int = 20,
     ) -> tuple[list[BookingWithEvent], int]:
         """List bookings belonging only to the authenticated user (FR-11)."""
-        bookings, total = self._booking_repo.list_by_user(user_id=user_id, page=page, limit=limit)
-        event_cache: dict[int, EventRecord | None] = {}
-        enriched: list[BookingWithEvent] = []
-        for booking in bookings:
-            if booking.event_id not in event_cache:
-                event_cache[booking.event_id] = self._event_repo.get_by_id(booking.event_id)
-            enriched.append(BookingWithEvent(booking=booking, event=event_cache[booking.event_id]))
-        return enriched, total
+        joined_rows, total = self._booking_repo.list_by_user_with_events(
+            user_id=user_id,
+            page=page,
+            limit=limit,
+        )
+        return (
+            [BookingWithEvent(booking=booking, event=event) for booking, event in joined_rows],
+            total,
+        )
 
     def cancel_user_booking(self, *, booking_id: int, requester_id: int) -> BookingRecord:
         """Cancel a booking under BR-05 to BR-08 and atomically restore seats."""

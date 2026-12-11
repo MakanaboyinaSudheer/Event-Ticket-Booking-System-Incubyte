@@ -15,7 +15,7 @@ from app.domain.errors import (
     ValidationError,
 )
 from app.domain.events import ensure_event_can_be_deleted
-from app.domain.records import EventCategory, EventRecord
+from app.domain.records import DashboardStats, EventCategory, EventRecord
 from app.domain.seats import SeatInventory
 from app.repositories.errors import DuplicateEventCodeError
 from app.repositories.event_repository import EventRepository
@@ -174,3 +174,7 @@ class EventService:
             raise EventHasBookingsError(confirmed_count) from exc
         if not deleted:
             raise NotFoundError(f"Event {event_id} was not found.")
+
+    def get_dashboard_stats(self) -> DashboardStats:
+        """Return database-wide inventory and confirmed booking statistics."""
+        return self._event_repo.get_dashboard_stats()

@@ -10,13 +10,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.bookings import BookingStatus
-from app.domain.records import EventCategory, EventRecord
+from app.domain.records import DashboardStats, EventCategory, EventRecord
 from app.models.booking import BookingModel
 from app.models.event import EventModel
 from app.repositories.errors import DuplicateEventCodeError
 
 
-def _to_record(model: EventModel) -> EventRecord:
+def event_to_record(model: EventModel) -> EventRecord:
+    """Convert an EventModel ORM instance into a pure domain EventRecord."""
     return EventRecord(
         id=model.id,
         event_code=model.event_code,
@@ -30,6 +31,9 @@ def _to_record(model: EventModel) -> EventRecord:
         created_at=model.created_at,
         updated_at=model.updated_at,
     )
+
+
+_to_record = event_to_record
 
 
 class EventRepository:
@@ -233,3 +237,23 @@ class EventRepository:
         )
         result = cast(CursorResult[Any], self._session.execute(stmt))
         return (result.rowcount or 0) == 1
+
+    def get_dashboard_stats(self) -> DashboardStats:
+        """Compute database-wide event capacity and confirmed-booking aggregates."""
+        event_agg = self._session.execute(
+            select(
+                func.count(EventModel.id),
+                func.coalesce(func.sum(EventModel.total_seats), 0),
+                func.coalesce(func.sum(EventModel.seats_available), 0),
+            )
+        ).one()
+        booked_stmt = select(func.coalesce(func.sum(BookingModel.tickets), 0)).where(
+            BookingModel.status == BookingStatus.CONFIRMED
+        )
+        total_booked = int(self._session.scalar(booked_stmt) or 0)
+        return DashboardStats(
+            total_events=int(event_agg[0] or 0),
+            total_capacity=int(event_agg[1] or 0),
+            total_booked=total_booked,
+            total_available=int(event_agg[2] or 0),
+        )

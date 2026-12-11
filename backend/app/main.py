@@ -6,17 +6,21 @@ SPA serving (document 2, section 2.1; document 5, section 5.4).
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from redis import Redis
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.bookings import router as bookings_router
 from app.api.errors import error_response, register_exception_handlers
@@ -79,15 +83,15 @@ def create_app(
     resolved_clock: Clock = clock or SystemClock()
 
     if session_factory is None:
-        engine = create_db_engine(resolved_settings.database_url)
-        resolved_session_factory = create_session_factory(engine)
+        owned_engine: Engine | None = create_db_engine(resolved_settings.database_url)
+        resolved_session_factory = create_session_factory(owned_engine)
     else:
-        engine = None
+        owned_engine = None
         resolved_session_factory = session_factory
 
     if db_health_check is None:
         health_engine = (
-            engine if engine is not None else resolved_session_factory.kw.get("bind")  # type: ignore[assignment]
+            owned_engine if owned_engine is not None else resolved_session_factory.kw.get("bind")  # type: ignore[assignment]
         )
 
         def _default_health_check() -> bool:
@@ -99,20 +103,36 @@ def create_app(
     else:
         health_check_fn = db_health_check
 
+    owned_redis: Redis | None = (
+        None if redis_client is not None else create_redis_client(resolved_settings.redis_url)
+    )
+    resolved_redis = redis_client if redis_client is not None else owned_redis
+    assert resolved_redis is not None
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            if owned_redis is not None:
+                with contextlib.suppress(Exception):
+                    owned_redis.close()
+            if owned_engine is not None:
+                owned_engine.dispose()
+
     application = FastAPI(
         title="Event Ticket Booking System",
         version="0.1.0",
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
     application.state.settings = resolved_settings
     application.state.session_factory = resolved_session_factory
     application.state.clock = resolved_clock
-    application.state.redis_client = (
-        redis_client
-        if redis_client is not None
-        else create_redis_client(resolved_settings.redis_url)
-    )
+    application.state.redis_client = resolved_redis
+    application.state.owned_engine = owned_engine
+    application.state.owned_redis = owned_redis
 
     @application.middleware("http")
     async def request_context_and_security_headers(
@@ -164,6 +184,7 @@ def create_app(
             message=str(exc.detail),
         )
 
+    application.include_router(admin_router)
     application.include_router(auth_router)
     application.include_router(events_router)
     application.include_router(bookings_router)

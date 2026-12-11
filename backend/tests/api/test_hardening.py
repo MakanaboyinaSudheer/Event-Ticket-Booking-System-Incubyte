@@ -197,3 +197,13 @@ def test_serves_built_spa_index_and_client_routes_from_static_dir(
 
         missing_api = client.get("/api/does-not-exist")
         assert missing_api.status_code == 404
+
+
+def test_lifespan_disposes_owned_resources_without_errors(api_settings: Settings) -> None:
+    """FastAPI lifespan cleanly initializes and closes owned DB engine and Redis client."""
+    app = create_app(settings=api_settings)
+    with TestClient(app) as client:
+        resp = client.get("/api/health")
+        assert resp.status_code == 200
+    assert app.state.owned_engine is not None
+    assert app.state.owned_redis is not None

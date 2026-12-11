@@ -53,3 +53,13 @@ class EventRecord:
     seats_available: int
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardStats:
+    """Aggregate inventory and booking metrics across all persisted events."""
+
+    total_events: int
+    total_capacity: int
+    total_booked: int
+    total_available: int

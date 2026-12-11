@@ -8,7 +8,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain.bookings import BookingRecord, BookingStatus
+from app.domain.records import EventRecord
 from app.models.booking import BookingModel
+from app.models.event import EventModel
+from app.repositories.event_repository import event_to_record
 
 
 def _to_record(model: BookingModel) -> BookingRecord:
@@ -102,6 +105,27 @@ class BookingRepository:
         )
         rows = list(self._session.scalars(rows_stmt).all())
         return ([_to_record(row) for row in rows], total)
+
+    def list_by_user_with_events(
+        self, *, user_id: int, page: int = 1, limit: int = 20
+    ) -> tuple[list[tuple[BookingRecord, EventRecord]], int]:
+        """List a user's bookings joined with their events in constant query count."""
+        count_stmt = (
+            select(func.count()).select_from(BookingModel).where(BookingModel.user_id == user_id)
+        )
+        total = int(self._session.scalar(count_stmt) or 0)
+
+        offset = (page - 1) * limit
+        rows_stmt = (
+            select(BookingModel, EventModel)
+            .join(EventModel, BookingModel.event_id == EventModel.id)
+            .where(BookingModel.user_id == user_id)
+            .order_by(BookingModel.booked_at.desc(), BookingModel.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        joined = self._session.execute(rows_stmt).all()
+        return ([(_to_record(b_row), event_to_record(e_row)) for b_row, e_row in joined], total)
 
     def mark_cancelled(self, booking_id: int, *, cancelled_at: datetime) -> BookingRecord | None:
         model = self._session.get(BookingModel, booking_id)

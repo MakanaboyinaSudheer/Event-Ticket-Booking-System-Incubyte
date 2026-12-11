@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, event
 
 from app.domain.records import UserRole
 from app.infrastructure.database import create_session_factory
@@ -290,3 +290,53 @@ def test_my_bookings_and_cancellation_rules(
     )
     assert too_late.status_code == 400
     assert too_late.json()["error"]["code"] == "EVENT_STARTED"
+
+
+def test_my_bookings_executes_constant_queries_without_n_plus_1(
+    api_client: TestClient,
+    api_engine: Engine,
+    test_clock: FixedClock,
+) -> None:
+    """GET /api/bookings/me joins events in one query instead of 1 query per event."""
+    _, admin_token = _create_user_and_login(
+        api_client, api_engine, email="admin@test.local", role=UserRole.ADMIN
+    )
+    _, user_token = _create_user_and_login(api_client, api_engine, email="user@test.local")
+
+    future = (test_clock.now() + timedelta(days=2)).isoformat().replace("+00:00", "Z")
+    for idx in range(10):
+        ev = _create_event(
+            api_client,
+            admin_token,
+            event_code=f"N1-{idx}",
+            starts_at=future,
+            total_seats=10,
+        )
+        book = api_client.post(
+            f"/api/events/{ev['id']}/book",
+            json={"tickets": 1},
+            headers={"Authorization": f"Bearer {user_token}"},
+        )
+        assert book.status_code == 201
+
+    statements: list[str] = []
+
+    def _capture(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+        statements.append(statement)
+
+    event.listen(api_engine, "before_cursor_execute", _capture)
+    try:
+        resp = api_client.get(
+            "/api/bookings/me?page=1&limit=20",
+            headers={"Authorization": f"Bearer {user_token}"},
+        )
+    finally:
+        event.remove(api_engine, "before_cursor_execute", _capture)
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total"] == 10
+    assert len(data["items"]) == 10
+    assert all(item["event"] is not None for item in data["items"])
+    # 1 user auth SELECT + 1 COUNT + 1 joined bookings+events SELECT = 3 queries
+    assert len(statements) <= 3, f"Expected <= 3 SQL queries, got {len(statements)}: {statements}"
