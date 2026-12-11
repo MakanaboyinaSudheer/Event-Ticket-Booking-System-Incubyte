@@ -10,24 +10,46 @@ from collections.abc import Callable
 
 from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.auth import router as auth_router
+from app.api.errors import register_exception_handlers
 from app.config import Settings, load_settings
-from app.infrastructure.database import check_database_health, create_db_engine
+from app.domain.clock import Clock, SystemClock
+from app.infrastructure.database import (
+    check_database_health,
+    create_db_engine,
+    create_session_factory,
+)
 
 
 def create_app(
     *,
     settings: Settings | None = None,
+    session_factory: sessionmaker[Session] | None = None,
+    clock: Clock | None = None,
     db_health_check: Callable[[], bool] | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     resolved_settings = settings or load_settings()
+    resolved_clock: Clock = clock or SystemClock()
+
+    if session_factory is None:
+        engine = create_db_engine(resolved_settings.database_url)
+        resolved_session_factory = create_session_factory(engine)
+    else:
+        engine = None
+        resolved_session_factory = session_factory
 
     if db_health_check is None:
-        engine = create_db_engine(resolved_settings.database_url)
+        health_engine = (
+            engine if engine is not None else resolved_session_factory.kw.get("bind")  # type: ignore[assignment]
+        )
 
         def _default_health_check() -> bool:
-            return check_database_health(engine)
+            if health_engine is None:
+                return False
+            return check_database_health(health_engine)
 
         health_check_fn = _default_health_check
     else:
@@ -40,6 +62,11 @@ def create_app(
         openapi_url="/api/openapi.json",
     )
     application.state.settings = resolved_settings
+    application.state.session_factory = resolved_session_factory
+    application.state.clock = resolved_clock
+
+    register_exception_handlers(application)
+    application.include_router(auth_router)
 
     @application.get("/api/health", tags=["system"])
     def health() -> JSONResponse:

@@ -10,9 +10,46 @@ class DomainError(Exception):
 
     code: str = "DOMAIN_ERROR"
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, *, details: dict[str, object] | None = None) -> None:
         super().__init__(message)
         self.message = message
+        self.details = details
+
+
+class ValidationError(DomainError):
+    """Input or domain validation failure."""
+
+    code = "VALIDATION_ERROR"
+
+
+class UnauthenticatedError(DomainError):
+    """Missing, invalid, or expired authentication token."""
+
+    code = "UNAUTHENTICATED"
+
+
+class InvalidCredentialsError(DomainError):
+    """Wrong email or password during login."""
+
+    code = "INVALID_CREDENTIALS"
+
+
+class NotFoundError(DomainError):
+    """Requested resource does not exist."""
+
+    code = "NOT_FOUND"
+
+
+class EventCodeExistsError(DomainError):
+    """BR-01: event code already belongs to another event."""
+
+    code = "EVENT_CODE_EXISTS"
+
+
+class IdempotencyConflictError(DomainError):
+    """Same Idempotency-Key reused with a different request payload."""
+
+    code = "IDEMPOTENCY_CONFLICT"
 
 
 class InvalidTicketCountError(DomainError):
@@ -42,7 +79,10 @@ class SeatsBelowBookedError(DomainError):
     code = "SEATS_BELOW_BOOKED"
 
     def __init__(self, requested_total: int, booked: int) -> None:
-        super().__init__(f"Capacity cannot be below the {booked} seat(s) already booked.")
+        super().__init__(
+            f"Capacity cannot be below the {booked} seat(s) already booked.",
+            details={"requested_total": requested_total, "booked": booked},
+        )
         self.requested_total = requested_total
         self.booked = booked
 
@@ -90,6 +130,9 @@ class SeatsInsufficientError(DomainError):
     code = "SEATS_INSUFFICIENT"
 
     def __init__(self, requested: int, available: int) -> None:
-        super().__init__(f"Only {available} seat(s) left for this event.")
+        super().__init__(
+            f"Only {available} seat(s) left for this event.",
+            details={"requested": requested, "available": available},
+        )
         self.requested = requested
         self.available = available
