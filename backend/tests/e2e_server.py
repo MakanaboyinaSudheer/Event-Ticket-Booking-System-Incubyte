@@ -69,7 +69,13 @@ def main() -> None:
         redis_client=redis_client,
         static_dir=FRONTEND_DIST,
     )
-    uvicorn.run(application, host="127.0.0.1", port=e2e_settings.port, log_level="warning")
+    uvicorn.run(
+        application,
+        host="127.0.0.1",
+        port=e2e_settings.port,
+        log_level="warning",
+        timeout_graceful_shutdown=1,
+    )
 
 
 if __name__ == "__main__":
