@@ -47,17 +47,21 @@ def serialize_booking(booking: BookingRecord, request_hash: str) -> str:
 def deserialize_booking(raw: str) -> tuple[str, BookingRecord]:
     """Reconstruct a cached booking record and its request fingerprint."""
     data = json.loads(raw)
-    b = data["booking"]
+    booking_data = data["booking"]
     record = BookingRecord(
-        id=int(b["id"]),
-        user_id=int(b["user_id"]),
-        event_id=int(b["event_id"]),
-        tickets=int(b["tickets"]),
-        unit_price_cents=int(b["unit_price_cents"]),
-        total_cents=int(b["total_cents"]),
-        status=BookingStatus(b["status"]),
-        booked_at=datetime.fromisoformat(b["booked_at"]),
-        cancelled_at=(datetime.fromisoformat(b["cancelled_at"]) if b["cancelled_at"] else None),
+        id=int(booking_data["id"]),
+        user_id=int(booking_data["user_id"]),
+        event_id=int(booking_data["event_id"]),
+        tickets=int(booking_data["tickets"]),
+        unit_price_cents=int(booking_data["unit_price_cents"]),
+        total_cents=int(booking_data["total_cents"]),
+        status=BookingStatus(booking_data["status"]),
+        booked_at=datetime.fromisoformat(booking_data["booked_at"]),
+        cancelled_at=(
+            datetime.fromisoformat(booking_data["cancelled_at"])
+            if booking_data["cancelled_at"]
+            else None
+        ),
     )
     return str(data["request_hash"]), record
 
@@ -76,6 +80,26 @@ class IdempotencyCoordinator:
 
     def _cache_key(self, user_id: int, idempotency_key: str) -> str:
         return f"idempotency:book:{user_id}:{idempotency_key}"
+
+    def _lookup_and_verify_db_booking(
+        self,
+        *,
+        user_id: int,
+        event_id: int,
+        tickets: int,
+        idempotency_key: str,
+    ) -> BookingRecord | None:
+        existing = self._booking_repo.get_by_idempotency_key(
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+        if existing is None:
+            return None
+        if existing.event_id != event_id or existing.tickets != tickets:
+            raise IdempotencyConflictError(
+                "Idempotency-Key was already used with different request parameters."
+            )
+        return existing
 
     def check(
         self,
@@ -105,17 +129,12 @@ class IdempotencyCoordinator:
                     type(exc).__name__,
                 )
 
-        existing = self._booking_repo.get_by_idempotency_key(
+        return self._lookup_and_verify_db_booking(
             user_id=user_id,
+            event_id=event_id,
+            tickets=tickets,
             idempotency_key=idempotency_key,
         )
-        if existing is not None:
-            if existing.event_id != event_id or existing.tickets != tickets:
-                raise IdempotencyConflictError(
-                    "Idempotency-Key was already used with different request parameters."
-                )
-            return existing
-        return None
 
     def store(
         self,
@@ -152,14 +171,9 @@ class IdempotencyCoordinator:
         idempotency_key: str,
     ) -> BookingRecord | None:
         """Resolve an IntegrityError caused by a concurrent request using the same key."""
-        existing = self._booking_repo.get_by_idempotency_key(
+        return self._lookup_and_verify_db_booking(
             user_id=user_id,
+            event_id=event_id,
+            tickets=tickets,
             idempotency_key=idempotency_key,
         )
-        if existing is None:
-            return None
-        if existing.event_id != event_id or existing.tickets != tickets:
-            raise IdempotencyConflictError(
-                "Idempotency-Key was already used with different request parameters."
-            )
-        return existing

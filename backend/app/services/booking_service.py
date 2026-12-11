@@ -12,11 +12,11 @@ from app.domain.bookings import (
     BookingRecord,
     cancel_booking,
     price_booking,
+    require_ticket_quantity,
     validate_ticket_count,
 )
 from app.domain.clock import Clock
 from app.domain.errors import (
-    InvalidTicketCountError,
     NotFoundError,
     SeatInvariantError,
     SeatsInsufficientError,
@@ -60,10 +60,16 @@ class BookingService:
             redis_client=redis_client,
         )
 
-    def _require_valid_ticket_number(self, tickets: object) -> int:
-        if isinstance(tickets, bool) or not isinstance(tickets, int) or tickets < 1:
-            raise InvalidTicketCountError("Ticket count must be a whole number of at least 1.")
-        return tickets
+    def _clean_idempotency_key(self, raw_key: str | None) -> str | None:
+        if raw_key is None or not raw_key.strip():
+            return None
+        cleaned = raw_key.strip()
+        if len(cleaned) > 64:
+            raise ValidationError(
+                "Idempotency-Key must not exceed 64 characters.",
+                details={"field": "Idempotency-Key"},
+            )
+        return cleaned
 
     def book_tickets(
         self,
@@ -74,16 +80,10 @@ class BookingService:
         idempotency_key: str | None = None,
     ) -> BookingRecord:
         """Reserve tickets atomically inside a transaction (ADR-004, BR-02, BR-03, BR-04)."""
-        ticket_count = self._require_valid_ticket_number(tickets)
+        ticket_count = require_ticket_quantity(tickets)
+        clean_key = self._clean_idempotency_key(idempotency_key)
 
-        clean_key: str | None = None
-        if idempotency_key is not None and idempotency_key.strip():
-            clean_key = idempotency_key.strip()
-            if len(clean_key) > 64:
-                raise ValidationError(
-                    "Idempotency-Key must not exceed 64 characters.",
-                    details={"field": "Idempotency-Key"},
-                )
+        if clean_key is not None:
             cached_booking = self._idempotency.check(
                 user_id=user_id,
                 event_id=event_id,
@@ -108,6 +108,7 @@ class BookingService:
             now=now,
         )
         if not reserved:
+            # Roll back so the re-read sees the latest committed seats/start time from a racing txn.
             self._session.rollback()
             latest = self._event_repo.get_by_id(event_id)
             if latest is None:
@@ -127,6 +128,7 @@ class BookingService:
             )
             self._session.commit()
         except IntegrityError as exc:
+            # Rollback reverts the uncommitted seat deduction before checking idempotency.
             self._session.rollback()
             if clean_key is not None:
                 existing = self._idempotency.resolve_unique_violation(

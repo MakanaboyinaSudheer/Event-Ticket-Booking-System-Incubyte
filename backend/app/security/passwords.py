@@ -20,4 +20,5 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
             password_hash.encode("utf-8"),
         )
     except ValueError:
+        # Malformed hashes, null bytes, or inputs exceeding bcrypt's length constraints.
         return False

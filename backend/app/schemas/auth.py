@@ -12,6 +12,13 @@ from app.domain.records import UserRole
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+def _normalize_and_validate_email(value: str) -> str:
+    cleaned = value.strip().lower()
+    if not _EMAIL_RE.match(cleaned):
+        raise ValueError("Invalid email address format.")
+    return cleaned
+
+
 class RegisterRequest(BaseModel):
     """Payload for registering a new user account."""
 
@@ -30,10 +37,7 @@ class RegisterRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def _validate_email(cls, value: str) -> str:
-        cleaned = value.strip().lower()
-        if not _EMAIL_RE.match(cleaned):
-            raise ValueError("Invalid email address format.")
-        return cleaned
+        return _normalize_and_validate_email(value)
 
 
 class LoginRequest(BaseModel):
@@ -45,10 +49,7 @@ class LoginRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def _normalize_email(cls, value: str) -> str:
-        cleaned = value.strip().lower()
-        if not _EMAIL_RE.match(cleaned):
-            raise ValueError("Invalid email address format.")
-        return cleaned
+        return _normalize_and_validate_email(value)
 
 
 class UserResponse(BaseModel):

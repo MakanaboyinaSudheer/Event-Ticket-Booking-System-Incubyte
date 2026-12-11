@@ -170,6 +170,7 @@ class EventService:
             deleted = self._event_repo.delete(event_id)
             self._session.commit()
         except IntegrityError as exc:
+            # Concurrent booking inserted after count_confirmed_bookings triggered FK RESTRICT.
             self._session.rollback()
             raise EventHasBookingsError(confirmed_count) from exc
         if not deleted:

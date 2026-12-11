@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, Index, String
@@ -11,7 +11,7 @@ from sqlalchemy.dialects.mysql import BIGINT, INTEGER
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.domain.records import EventCategory as EventCategory
-from app.models.base import Base, UTCDateTime
+from app.models.base import Base, UTCDateTime, enum_values, utc_now
 
 if TYPE_CHECKING:
     from app.models.booking import BookingModel
@@ -37,7 +37,7 @@ class EventModel(Base):
     category: Mapped[EventCategory] = mapped_column(
         SAEnum(
             EventCategory,
-            values_callable=lambda cls: [e.value for e in cls],
+            values_callable=enum_values,
             name="event_category",
         ),
         nullable=False,
@@ -49,13 +49,13 @@ class EventModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         nullable=False,
-        default=lambda: datetime.now(UTC),
+        default=utc_now,
     )
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         nullable=False,
-        default=lambda: datetime.now(UTC),
-        onupdate=lambda: datetime.now(UTC),
+        default=utc_now,
+        onupdate=utc_now,
     )
 
     bookings: Mapped[list[BookingModel]] = relationship(

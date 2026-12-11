@@ -129,6 +129,7 @@ def load_settings(
     redis_url = _require_non_empty(merged, "REDIS_URL")
     jwt_secret = _require_non_empty(merged, "JWT_SECRET")
 
+    # Reject short or placeholder secrets in production so forged JWTs are infeasible.
     if app_env == "production" and (
         len(jwt_secret.encode("utf-8")) < 32 or "change-me" in jwt_secret.lower()
     ):
@@ -170,6 +171,7 @@ def load_settings(
         log_level=log_level,
         port=port,
         seed_admin_email=seed_admin_email.strip() if seed_admin_email else None,
+        # Preserve exact password characters in case an operator chose leading/trailing spaces.
         seed_admin_password=seed_admin_password if seed_admin_password else None,
         test_database_url=test_database_url.strip() if test_database_url else None,
         auth_rate_limit_per_minute=auth_rate_limit,

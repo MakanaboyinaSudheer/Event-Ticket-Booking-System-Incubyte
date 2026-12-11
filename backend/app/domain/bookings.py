@@ -60,8 +60,9 @@ class CancellationResult:
     seats_returned: int
 
 
-def _require_ticket_quantity(tickets: object) -> int:
+def require_ticket_quantity(tickets: object) -> int:
     """BR-02 quantity rule: a whole number of at least 1. Returns the validated count."""
+    # In Python `bool` subclasses `int` (`True == 1`), so booleans must be rejected first.
     if isinstance(tickets, bool) or not isinstance(tickets, int):
         raise InvalidTicketCountError("Ticket count must be a whole number.")
 
@@ -81,7 +82,7 @@ def validate_ticket_count(tickets: object, seats_available: int) -> None:
         InvalidTicketCountError: the count is not a whole number of at least 1.
         SeatsInsufficientError: the count is larger than the seats available.
     """
-    count = _require_ticket_quantity(tickets)
+    count = require_ticket_quantity(tickets)
 
     if count > seats_available:
         raise SeatsInsufficientError(requested=count, available=seats_available)
@@ -103,7 +104,7 @@ def price_booking(unit_price_cents: object, tickets: object) -> BookingPrice:
     if unit_price_cents <= 0:
         raise InvalidPriceError("Price must be greater than zero.")
 
-    count = _require_ticket_quantity(tickets)
+    count = require_ticket_quantity(tickets)
 
     return BookingPrice(
         unit_price_cents=unit_price_cents,

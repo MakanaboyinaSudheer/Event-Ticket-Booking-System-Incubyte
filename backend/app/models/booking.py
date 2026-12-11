@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint
@@ -11,7 +11,7 @@ from sqlalchemy.dialects.mysql import BIGINT, INTEGER
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.domain.bookings import BookingStatus
-from app.models.base import Base, UTCDateTime
+from app.models.base import Base, UTCDateTime, enum_values, utc_now
 
 if TYPE_CHECKING:
     from app.models.event import EventModel
@@ -31,6 +31,7 @@ class BookingModel(Base):
     )
 
     id: Mapped[int] = mapped_column(BIGINT(unsigned=True), primary_key=True, autoincrement=True)
+    # RESTRICT preserves BR-11 at the DB layer so events/users with bookings cannot be deleted.
     user_id: Mapped[int] = mapped_column(
         BIGINT(unsigned=True),
         ForeignKey("users.id", ondelete="RESTRICT"),
@@ -47,7 +48,7 @@ class BookingModel(Base):
     status: Mapped[BookingStatus] = mapped_column(
         SAEnum(
             BookingStatus,
-            values_callable=lambda cls: [e.value for e in cls],
+            values_callable=enum_values,
             name="booking_status",
         ),
         nullable=False,
@@ -56,7 +57,7 @@ class BookingModel(Base):
     booked_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         nullable=False,
-        default=lambda: datetime.now(UTC),
+        default=utc_now,
     )
     cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)

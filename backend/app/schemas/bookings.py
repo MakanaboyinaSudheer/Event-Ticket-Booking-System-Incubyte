@@ -14,6 +14,8 @@ from app.domain.records import EventCategory
 class BookTicketsRequest(BaseModel):
     """Payload for booking tickets for an event."""
 
+    # Typed as Any intentionally so non-int / bool / <=0 inputs reach BookingService
+    # and raise InvalidTicketCountError (INVALID_TICKET_COUNT) instead of VALIDATION_ERROR.
     tickets: Any
 
 

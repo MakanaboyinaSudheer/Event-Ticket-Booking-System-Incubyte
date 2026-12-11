@@ -92,6 +92,8 @@ def login(
     is_prod = settings.app_env == "production"
     max_age = settings.jwt_ttl_minutes * 60
 
+    # access_token is HttpOnly so XSS cannot steal the JWT; csrf_token is JS-readable
+    # so the SPA can mirror it into the X-CSRF-Token header (double-submit pattern).
     response.set_cookie(
         key=ACCESS_TOKEN_COOKIE,
         value=result.access_token,

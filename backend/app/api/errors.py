@@ -68,12 +68,20 @@ def error_response(
     return JSONResponse(status_code=status_code, content={"error": payload})
 
 
+def _format_error_loc(loc: object) -> str:
+    if not isinstance(loc, (list, tuple)):
+        return ""
+    return ".".join(str(part) for part in loc if part != "body")
+
+
 def register_exception_handlers(application: FastAPI) -> None:
     """Attach unified error handlers to the FastAPI application."""
 
     @application.exception_handler(DomainError)
     async def handle_domain_error(_request: Request, exc: DomainError) -> JSONResponse:
+        # Exact type lookup prevents accidentally matching base classes before concrete errors.
         status_code = _DOMAIN_ERROR_STATUS.get(type(exc), status.HTTP_400_BAD_REQUEST)
+        # Mask internal messages (such as SeatInvariantError) on 500 responses.
         message = (
             "An internal error occurred."
             if status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -91,15 +99,13 @@ def register_exception_handlers(application: FastAPI) -> None:
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         errors = exc.errors()
-        fields = [
-            ".".join(str(part) for part in err.get("loc", ()) if part != "body") for err in errors
-        ]
+        fields = [_format_error_loc(err.get("loc", ())) for err in errors]
         first_msg = errors[0].get("msg", "Invalid request input.") if errors else "Invalid input."
         return error_response(
             status_code=status.HTTP_400_BAD_REQUEST,
             code="VALIDATION_ERROR",
             message=str(first_msg),
-            details={"fields": fields, "errors": [str(e.get("msg", "")) for e in errors]},
+            details={"fields": fields, "errors": [str(err.get("msg", "")) for err in errors]},
         )
 
     @application.exception_handler(Exception)

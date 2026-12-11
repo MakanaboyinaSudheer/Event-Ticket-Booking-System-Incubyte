@@ -61,6 +61,7 @@ class BookingRepository:
         return _to_record(model)
 
     def get_by_id(self, booking_id: int) -> BookingRecord | None:
+        # populate_existing ensures fresh DB state when session uses expire_on_commit=False.
         stmt = (
             select(BookingModel)
             .where(BookingModel.id == booking_id)
@@ -70,6 +71,7 @@ class BookingRepository:
         return _to_record(model) if model is not None else None
 
     def get_by_id_for_update(self, booking_id: int) -> BookingRecord | None:
+        # Acquire an InnoDB row lock before mutating status or returning seats.
         stmt = (
             select(BookingModel)
             .where(BookingModel.id == booking_id)
@@ -86,25 +88,6 @@ class BookingRepository:
         )
         model = self._session.scalars(stmt).first()
         return _to_record(model) if model is not None else None
-
-    def list_by_user(
-        self, *, user_id: int, page: int = 1, limit: int = 20
-    ) -> tuple[list[BookingRecord], int]:
-        count_stmt = (
-            select(func.count()).select_from(BookingModel).where(BookingModel.user_id == user_id)
-        )
-        total = int(self._session.scalar(count_stmt) or 0)
-
-        offset = (page - 1) * limit
-        rows_stmt = (
-            select(BookingModel)
-            .where(BookingModel.user_id == user_id)
-            .order_by(BookingModel.booked_at.desc(), BookingModel.id.desc())
-            .offset(offset)
-            .limit(limit)
-        )
-        rows = list(self._session.scalars(rows_stmt).all())
-        return ([_to_record(row) for row in rows], total)
 
     def list_by_user_with_events(
         self, *, user_id: int, page: int = 1, limit: int = 20

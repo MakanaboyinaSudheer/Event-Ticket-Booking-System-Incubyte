@@ -2,27 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from fastapi import APIRouter
 
-from fastapi import APIRouter, Depends
-
-from app.api.dependencies import AdminUserDep, ClockDep, SessionDep
-from app.repositories.event_repository import EventRepository
+from app.api.dependencies import AdminUserDep
+from app.api.events import EventServiceDep
 from app.schemas.admin import DashboardStatsResponse
-from app.services.event_service import EventService
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
-
-
-def _build_event_service(session: SessionDep, clock: ClockDep) -> EventService:
-    return EventService(
-        event_repo=EventRepository(session),
-        session=session,
-        clock=clock,
-    )
-
-
-EventServiceDep = Annotated[EventService, Depends(_build_event_service)]
 
 
 @router.get("/dashboard/stats", response_model=DashboardStatsResponse)

@@ -27,7 +27,8 @@ def _build_event_service(session: SessionDep, clock: ClockDep) -> EventService:
 EventServiceDep = Annotated[EventService, Depends(_build_event_service)]
 
 
-def _to_event_response(event: EventRecord) -> EventResponse:
+def to_event_response(event: EventRecord) -> EventResponse:
+    """Serialize an EventRecord domain object into an API EventResponse."""
     return EventResponse(
         id=event.id,
         event_code=event.event_code,
@@ -44,6 +45,7 @@ def _to_event_response(event: EventRecord) -> EventResponse:
 
 
 def _normalize_query_dt(value: datetime | None) -> datetime | None:
+    # Search filters accept naive datetimes as UTC; write payloads require explicit tzinfo.
     if value is None:
         return None
     if value.tzinfo is None or value.utcoffset() is None:
@@ -60,7 +62,7 @@ def list_events(
     """List upcoming events with pagination."""
     items, total = service.list_upcoming(page=page, limit=limit)
     return PaginatedEventsResponse(
-        items=[_to_event_response(item) for item in items],
+        items=[to_event_response(item) for item in items],
         page=page,
         limit=limit,
         total=total,
@@ -94,7 +96,7 @@ def search_events(
         limit=limit,
     )
     return PaginatedEventsResponse(
-        items=[_to_event_response(item) for item in items],
+        items=[to_event_response(item) for item in items],
         page=page,
         limit=limit,
         total=total,
@@ -104,7 +106,7 @@ def search_events(
 @router.get("/{event_id}", response_model=EventResponse, status_code=status.HTTP_200_OK)
 def get_event(event_id: int, service: EventServiceDep) -> EventResponse:
     """Return details for a single event."""
-    return _to_event_response(service.get_event(event_id))
+    return to_event_response(service.get_event(event_id))
 
 
 @router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
@@ -123,7 +125,7 @@ def create_event(
         price_cents=payload.price_cents,
         total_seats=payload.total_seats,
     )
-    return _to_event_response(event)
+    return to_event_response(event)
 
 
 @router.put("/{event_id}", response_model=EventResponse, status_code=status.HTTP_200_OK)
@@ -144,7 +146,7 @@ def update_event(
         price_cents=payload.price_cents,
         total_seats=payload.total_seats,
     )
-    return _to_event_response(event)
+    return to_event_response(event)
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)

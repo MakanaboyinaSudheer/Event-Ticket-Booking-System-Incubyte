@@ -15,6 +15,7 @@ from app.repositories.user_repository import UserRepository
 from app.security.passwords import hash_password, verify_password
 from app.security.tokens import create_access_token
 
+# Used to consume constant bcrypt time even when an email does not exist (anti-enumeration).
 _DUMMY_BCRYPT_HASH = "$2b$12$C6UzMDM.H6dfI/f/IKcEeO9C2J0vL2x6E7lX5h/dM1nR5q1lK8W4a"
 
 

@@ -33,9 +33,6 @@ def event_to_record(model: EventModel) -> EventRecord:
     )
 
 
-_to_record = event_to_record
-
-
 class EventRepository:
     """SQLAlchemy-backed repository for events and atomic seat operations."""
 
@@ -68,21 +65,22 @@ class EventRepository:
             self._session.flush()
         except IntegrityError as exc:
             raise DuplicateEventCodeError("An event with this event code already exists.") from exc
-        return _to_record(model)
+        return event_to_record(model)
 
     def get_by_id(self, event_id: int) -> EventRecord | None:
+        # populate_existing prevents stale identity-map reads after atomic Core UPDATEs.
         stmt = (
             select(EventModel)
             .where(EventModel.id == event_id)
             .execution_options(populate_existing=True)
         )
         model = self._session.scalars(stmt).first()
-        return _to_record(model) if model is not None else None
+        return event_to_record(model) if model is not None else None
 
     def get_by_code(self, event_code: str) -> EventRecord | None:
         stmt = select(EventModel).where(EventModel.event_code == event_code.strip())
         model = self._session.scalars(stmt).first()
-        return _to_record(model) if model is not None else None
+        return event_to_record(model) if model is not None else None
 
     def list_upcoming(
         self,
@@ -138,7 +136,7 @@ class EventRepository:
             .limit(limit)
         )
         rows = list(self._session.scalars(rows_stmt).all())
-        return ([_to_record(row) for row in rows], total)
+        return ([event_to_record(row) for row in rows], total)
 
     def update(
         self,
@@ -169,7 +167,7 @@ class EventRepository:
             self._session.flush()
         except IntegrityError as exc:
             raise DuplicateEventCodeError("An event with this event code already exists.") from exc
-        return _to_record(model)
+        return event_to_record(model)
 
     def delete(self, event_id: int) -> bool:
         model = self._session.get(EventModel, event_id)
@@ -240,7 +238,7 @@ class EventRepository:
 
     def get_dashboard_stats(self) -> DashboardStats:
         """Compute database-wide event capacity and confirmed-booking aggregates."""
-        event_agg = self._session.execute(
+        total_events, total_capacity, total_available = self._session.execute(
             select(
                 func.count(EventModel.id),
                 func.coalesce(func.sum(EventModel.total_seats), 0),
@@ -252,8 +250,8 @@ class EventRepository:
         )
         total_booked = int(self._session.scalar(booked_stmt) or 0)
         return DashboardStats(
-            total_events=int(event_agg[0] or 0),
-            total_capacity=int(event_agg[1] or 0),
+            total_events=int(total_events or 0),
+            total_capacity=int(total_capacity or 0),
             total_booked=total_booked,
-            total_available=int(event_agg[2] or 0),
+            total_available=int(total_available or 0),
         )

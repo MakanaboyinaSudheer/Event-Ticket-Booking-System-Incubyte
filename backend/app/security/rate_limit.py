@@ -6,9 +6,7 @@ import logging
 import time
 
 from redis import Redis
-from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
-from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.domain.errors import RateLimitedError, RateLimiterUnavailableError
 
@@ -46,10 +44,8 @@ def enforce_rate_limit(
     try:
         current = int(redis_client.incr(redis_key))
         if current == 1:
+            # Keep counter slightly past the 60s window boundary to avoid edge-of-minute churn.
             redis_client.expire(redis_key, 65)
-    except (RedisConnectionError, RedisTimeoutError) as exc:
-        _handle_redis_failure(exc, key_prefix=key_prefix, fail_closed=fail_closed)
-        return
     except RedisError as exc:
         _handle_redis_failure(exc, key_prefix=key_prefix, fail_closed=fail_closed)
         return

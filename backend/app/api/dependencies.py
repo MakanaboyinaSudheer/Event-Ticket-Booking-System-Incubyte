@@ -54,10 +54,19 @@ SessionDep = Annotated[Session, Depends(get_db_session)]
 RedisDep = Annotated[Redis | None, Depends(get_redis_client)]
 
 
+def _parse_bearer_token(authorization: str) -> str | None:
+    """Return the stripped token when header uses Bearer scheme, or None if invalid/empty."""
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
+
+
 def verify_csrf_for_cookie(request: Request) -> None:
     """Enforce double-submit CSRF validation on cookie-authenticated mutations."""
     csrf_cookie = request.cookies.get(CSRF_COOKIE)
     csrf_header = request.headers.get(CSRF_HEADER)
+    # Use constant-time comparison so CSRF tokens cannot be probed byte-by-byte.
     if (
         not csrf_cookie
         or not csrf_cookie.strip()
@@ -70,8 +79,8 @@ def verify_csrf_for_cookie(request: Request) -> None:
 
 def verify_csrf_if_cookie_session(request: Request) -> None:
     """Protect cookie-backed logout requests against CSRF without blocking Bearer callers."""
-    auth_header = request.headers.get("Authorization") or ""
-    has_bearer_header = auth_header.lower().startswith("bearer ") and bool(auth_header[7:].strip())
+    auth_header = request.headers.get("Authorization")
+    has_bearer_header = bool(auth_header and _parse_bearer_token(auth_header))
     if not has_bearer_header and (
         ACCESS_TOKEN_COOKIE in request.cookies or CSRF_COOKIE in request.cookies
     ):
@@ -89,16 +98,18 @@ def get_current_user(
     """Authenticate via Authorization Bearer header or HttpOnly access_token cookie."""
     used_cookie = False
     if authorization:
-        scheme, _, token = authorization.partition(" ")
-        if scheme.lower() != "bearer" or not token.strip():
+        parsed_token = _parse_bearer_token(authorization)
+        if parsed_token is None:
             raise UnauthenticatedError("Invalid authorization header.")
-        raw_token = token.strip()
+        raw_token = parsed_token
     elif access_token_cookie:
         raw_token = access_token_cookie.strip()
         used_cookie = True
     else:
         raise UnauthenticatedError("Authentication token is required.")
 
+    # Browsers attach cookies automatically across sites, so cookie-backed mutations require CSRF;
+    # explicit Authorization: Bearer headers are immune to simple cross-site cookie attacks.
     if used_cookie and request.method.upper() in _UNSAFE_METHODS:
         verify_csrf_for_cookie(request)
 

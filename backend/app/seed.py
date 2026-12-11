@@ -5,6 +5,7 @@ Run with: ``python -m app.seed`` (document 3, section 3.2; document 5, section 5
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -20,127 +21,140 @@ from app.security.passwords import hash_password
 DEMO_USER_EMAIL = "demo@example.com"
 DEMO_USER_PASSWORD = "DemoUser123!"
 
-_SAMPLE_EVENTS: tuple[dict[str, object], ...] = (
-    {
-        "event_code": "CON-2026-01",
-        "name": "Midnight Jazz Sessions",
-        "venue": "Blue Note Symphony Hall",
-        "category": EventCategory.CONCERT,
-        "days_ahead": 5,
-        "price_cents": 4500,
-        "total_seats": 120,
-        "seats_available": 14,
-    },
-    {
-        "event_code": "CON-2026-02",
-        "name": "Indie Echoes Live",
-        "venue": "Skyline Open Arena",
-        "category": EventCategory.CONCERT,
-        "days_ahead": 12,
-        "price_cents": 6500,
-        "total_seats": 300,
-        "seats_available": 180,
-    },
-    {
-        "event_code": "CON-2026-03",
-        "name": "Acoustic Sunset Showcase",
-        "venue": "Harbor Pavilion",
-        "category": EventCategory.CONCERT,
-        "days_ahead": 21,
-        "price_cents": 3500,
-        "total_seats": 80,
-        "seats_available": 0,
-    },
-    {
-        "event_code": "CONF-2026-01",
-        "name": "Distributed Systems Summit",
-        "venue": "Metro Convention Center",
-        "category": EventCategory.CONFERENCE,
-        "days_ahead": 9,
-        "price_cents": 19900,
-        "total_seats": 400,
-        "seats_available": 240,
-    },
-    {
-        "event_code": "CONF-2026-02",
-        "name": "Craft & TDD Forum",
-        "venue": "TechHub Auditorium",
-        "category": EventCategory.CONFERENCE,
-        "days_ahead": 18,
-        "price_cents": 12900,
-        "total_seats": 150,
-        "seats_available": 8,
-    },
-    {
-        "event_code": "CONF-2026-03",
-        "name": "AI Engineering Expo",
-        "venue": "Grand Expo Hall B",
-        "category": EventCategory.CONFERENCE,
-        "days_ahead": 34,
-        "price_cents": 14900,
-        "total_seats": 500,
-        "seats_available": 420,
-    },
-    {
-        "event_code": "SPRT-2026-01",
-        "name": "City United vs Rovers Derby",
-        "venue": "National Stadium",
-        "category": EventCategory.SPORTS,
-        "days_ahead": 7,
-        "price_cents": 5500,
-        "total_seats": 1000,
-        "seats_available": 95,
-    },
-    {
-        "event_code": "SPRT-2026-02",
-        "name": "Championship Basketball Finals",
-        "venue": "Central Indoor Arena",
-        "category": EventCategory.SPORTS,
-        "days_ahead": 28,
-        "price_cents": 8500,
-        "total_seats": 250,
-        "seats_available": 0,
-    },
-    {
-        "event_code": "SPRT-2026-03",
-        "name": "Grand Prix Track Qualifier",
-        "venue": "Silverstone Circuit",
-        "category": EventCategory.SPORTS,
-        "days_ahead": 52,
-        "price_cents": 11000,
-        "total_seats": 600,
-        "seats_available": 480,
-    },
-    {
-        "event_code": "THTR-2026-01",
-        "name": "Hamlet: Modern Staging",
-        "venue": "Royal Lyric Theatre",
-        "category": EventCategory.THEATRE,
-        "days_ahead": 14,
-        "price_cents": 7200,
-        "total_seats": 180,
-        "seats_available": 64,
-    },
-    {
-        "event_code": "THTR-2026-02",
-        "name": "The Glass Orchestra",
-        "venue": "West End Playhouse",
-        "category": EventCategory.THEATRE,
-        "days_ahead": 41,
-        "price_cents": 6800,
-        "total_seats": 140,
-        "seats_available": 110,
-    },
-    {
-        "event_code": "THTR-2026-03",
-        "name": "Winter Opera Gala",
-        "venue": "Grand Opera House",
-        "category": EventCategory.THEATRE,
-        "days_ahead": 75,
-        "price_cents": 13500,
-        "total_seats": 220,
-        "seats_available": 175,
-    },
+
+@dataclass(frozen=True, slots=True)
+class _SampleEventSpec:
+    event_code: str
+    name: str
+    venue: str
+    category: EventCategory
+    days_ahead: int
+    price_cents: int
+    total_seats: int
+    seats_available: int
+
+
+_SAMPLE_EVENTS: tuple[_SampleEventSpec, ...] = (
+    _SampleEventSpec(
+        "CON-2026-01",
+        "Midnight Jazz Sessions",
+        "Blue Note Symphony Hall",
+        EventCategory.CONCERT,
+        5,
+        4500,
+        120,
+        14,
+    ),
+    _SampleEventSpec(
+        "CON-2026-02",
+        "Indie Echoes Live",
+        "Skyline Open Arena",
+        EventCategory.CONCERT,
+        12,
+        6500,
+        300,
+        180,
+    ),
+    _SampleEventSpec(
+        "CON-2026-03",
+        "Acoustic Sunset Showcase",
+        "Harbor Pavilion",
+        EventCategory.CONCERT,
+        21,
+        3500,
+        80,
+        0,
+    ),
+    _SampleEventSpec(
+        "CONF-2026-01",
+        "Distributed Systems Summit",
+        "Metro Convention Center",
+        EventCategory.CONFERENCE,
+        9,
+        19900,
+        400,
+        240,
+    ),
+    _SampleEventSpec(
+        "CONF-2026-02",
+        "Craft & TDD Forum",
+        "TechHub Auditorium",
+        EventCategory.CONFERENCE,
+        18,
+        12900,
+        150,
+        8,
+    ),
+    _SampleEventSpec(
+        "CONF-2026-03",
+        "AI Engineering Expo",
+        "Grand Expo Hall B",
+        EventCategory.CONFERENCE,
+        34,
+        14900,
+        500,
+        420,
+    ),
+    _SampleEventSpec(
+        "SPRT-2026-01",
+        "City United vs Rovers Derby",
+        "National Stadium",
+        EventCategory.SPORTS,
+        7,
+        5500,
+        1000,
+        95,
+    ),
+    _SampleEventSpec(
+        "SPRT-2026-02",
+        "Championship Basketball Finals",
+        "Central Indoor Arena",
+        EventCategory.SPORTS,
+        28,
+        8500,
+        250,
+        0,
+    ),
+    _SampleEventSpec(
+        "SPRT-2026-03",
+        "Grand Prix Track Qualifier",
+        "Silverstone Circuit",
+        EventCategory.SPORTS,
+        52,
+        11000,
+        600,
+        480,
+    ),
+    _SampleEventSpec(
+        "THTR-2026-01",
+        "Hamlet: Modern Staging",
+        "Royal Lyric Theatre",
+        EventCategory.THEATRE,
+        14,
+        7200,
+        180,
+        64,
+    ),
+    _SampleEventSpec(
+        "THTR-2026-02",
+        "The Glass Orchestra",
+        "West End Playhouse",
+        EventCategory.THEATRE,
+        41,
+        6800,
+        140,
+        110,
+    ),
+    _SampleEventSpec(
+        "THTR-2026-03",
+        "Winter Opera Gala",
+        "Grand Opera House",
+        EventCategory.THEATRE,
+        75,
+        13500,
+        220,
+        175,
+    ),
 )
 
 
@@ -175,6 +189,28 @@ def _validate_production_admin(admin_email: str | None, admin_password: str | No
         )
 
 
+def _seed_sample_events(session: Session) -> None:
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    for spec in _SAMPLE_EVENTS:
+        exists = session.scalars(
+            select(EventModel).where(EventModel.event_code == spec.event_code)
+        ).first()
+        if exists is not None:
+            continue
+        session.add(
+            EventModel(
+                event_code=spec.event_code,
+                name=spec.name,
+                venue=spec.venue,
+                category=spec.category,
+                starts_at=now + timedelta(days=spec.days_ahead, hours=18),
+                price_cents=spec.price_cents,
+                total_seats=spec.total_seats,
+                seats_available=spec.seats_available,
+            )
+        )
+
+
 def seed_database(
     session: Session,
     *,
@@ -206,28 +242,7 @@ def seed_database(
             password=DEMO_USER_PASSWORD,
             role=UserRole.USER,
         )
-
-        now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-        for spec in _SAMPLE_EVENTS:
-            code = str(spec["event_code"])
-            exists = session.scalars(
-                select(EventModel).where(EventModel.event_code == code)
-            ).first()
-            if exists is not None:
-                continue
-            days_ahead = int(spec["days_ahead"])  # type: ignore[arg-type]
-            session.add(
-                EventModel(
-                    event_code=code,
-                    name=str(spec["name"]),
-                    venue=str(spec["venue"]),
-                    category=spec["category"],  # type: ignore[arg-type]
-                    starts_at=now + timedelta(days=days_ahead, hours=18),
-                    price_cents=int(spec["price_cents"]),  # type: ignore[arg-type]
-                    total_seats=int(spec["total_seats"]),  # type: ignore[arg-type]
-                    seats_available=int(spec["seats_available"]),  # type: ignore[arg-type]
-                )
-            )
+        _seed_sample_events(session)
 
     session.commit()
 

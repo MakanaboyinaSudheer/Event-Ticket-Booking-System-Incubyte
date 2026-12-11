@@ -59,6 +59,13 @@ def test_clock() -> FixedClock:
     return FixedClock(datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC))
 
 
+def _clear_api_tables(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM bookings"))
+        conn.execute(text("DELETE FROM events"))
+        conn.execute(text("DELETE FROM users"))
+
+
 @pytest.fixture()
 def api_client(
     api_settings: Settings,
@@ -66,6 +73,7 @@ def api_client(
     test_clock: FixedClock,
 ) -> Iterator[TestClient]:
     """FastAPI TestClient backed by tickets_test with clean tables per test."""
+    _clear_api_tables(api_engine)
     session_factory = create_session_factory(api_engine)
     redis_client = create_redis_client(api_settings.redis_url)
     redis_client.flushdb()
@@ -79,7 +87,4 @@ def api_client(
         yield client
     redis_client.flushdb()
     redis_client.close()
-    with api_engine.begin() as conn:
-        conn.execute(text("DELETE FROM bookings"))
-        conn.execute(text("DELETE FROM events"))
-        conn.execute(text("DELETE FROM users"))
+    _clear_api_tables(api_engine)

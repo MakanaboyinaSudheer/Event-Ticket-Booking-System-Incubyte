@@ -45,6 +45,8 @@ def create_access_token(
 def decode_access_token(token: str, *, secret: str, clock: Clock) -> TokenPayload:
     """Verify signature and expiration against the injected clock."""
     try:
+        # Disable PyJWT's built-in wall-clock expiration check so expiry is checked against the
+        # injected Clock below; `exp` is still required and strictly verified right after decode.
         decoded = jwt.decode(
             token,
             secret,
@@ -55,7 +57,11 @@ def decode_access_token(token: str, *, secret: str, clock: Clock) -> TokenPayloa
         raise UnauthenticatedError("Authentication token is invalid.") from exc
 
     exp = decoded.get("exp")
-    if not isinstance(exp, (int, float)) or int(clock.now().timestamp()) >= int(exp):
+    if (
+        isinstance(exp, bool)
+        or not isinstance(exp, (int, float))
+        or int(clock.now().timestamp()) >= int(exp)
+    ):
         raise UnauthenticatedError("Authentication token has expired.")
 
     sub = decoded.get("sub")

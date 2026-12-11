@@ -14,7 +14,7 @@ from app.api.dependencies import (
     RedisDep,
     SessionDep,
 )
-from app.api.events import _to_event_response
+from app.api.events import to_event_response
 from app.domain.bookings import BookingRecord
 from app.domain.records import EventRecord
 from app.repositories.booking_repository import BookingRepository
@@ -53,6 +53,7 @@ def _to_booking_response(
     booking: BookingRecord,
     event: EventRecord | None = None,
 ) -> BookingResponse:
+    """Serialize a booking, embedding an event summary for history listings."""
     summary = (
         BookingEventSummary(
             id=event.id,
@@ -114,7 +115,7 @@ def add_seats(
 ) -> EventResponse:
     """Increase total and available seats for an event (Admin only)."""
     event = service.add_seats(event_id=event_id, seats=payload.seats)
-    return _to_event_response(event)
+    return to_event_response(event)
 
 
 @router.get(
