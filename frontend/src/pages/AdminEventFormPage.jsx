@@ -3,6 +3,8 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import {
+  createTicketType,
+  listTicketTypes,
   useCreateEventMutation,
   useEventQuery,
   useUpdateEventMutation,
@@ -15,6 +17,7 @@ import { useToast } from "../components/ToastContext.jsx";
 import {
   EVENT_CATEGORIES,
   dollarsToCents,
+  formatCurrency,
   fromDatetimeLocalValue,
   toDatetimeLocalValue,
 } from "../utils/format.js";
@@ -29,6 +32,11 @@ export default function AdminEventFormPage() {
   const createMutation = useCreateEventMutation();
   const updateMutation = useUpdateEventMutation();
   const [serverError, setServerError] = useState(null);
+  const [ticketTypes, setTicketTypes] = useState([]);
+  const [ticketTypeName, setTicketTypeName] = useState("");
+  const [ticketTypePrice, setTicketTypePrice] = useState("");
+  const [ticketTypeCapacity, setTicketTypeCapacity] = useState("");
+  const [ticketTypeError, setTicketTypeError] = useState(null);
 
   const {
     register,
@@ -62,6 +70,21 @@ export default function AdminEventFormPage() {
     }
   }, [isEditing, existingEvent, reset]);
 
+  useEffect(() => {
+    if (!isEditing || !id) return undefined;
+    let cancelled = false;
+    listTicketTypes(id)
+      .then((items) => {
+        if (!cancelled) setTicketTypes(items);
+      })
+      .catch(() => {
+        if (!cancelled) setTicketTypes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEditing, id]);
+
   if (isEditing && isLoading) {
     return <Skeleton className="h-80" />;
   }
@@ -89,6 +112,44 @@ export default function AdminEventFormPage() {
       navigate("/admin");
     } catch (err) {
       setServerError(err.message ?? "Could not save event.");
+    }
+  }
+
+  async function handleCreateTicketType(event) {
+    event.preventDefault();
+    setTicketTypeError(null);
+    const priceCents = dollarsToCents(ticketTypePrice);
+    const capacity = Number.parseInt(ticketTypeCapacity, 10);
+    if (!ticketTypeName.trim()) {
+      setTicketTypeError("Ticket type name is required.");
+      return;
+    }
+    if (!Number.isInteger(priceCents) || priceCents <= 0) {
+      setTicketTypeError("Ticket price must be greater than zero.");
+      return;
+    }
+    if (!Number.isInteger(capacity) || capacity < 0) {
+      setTicketTypeError("Ticket capacity must be zero or more.");
+      return;
+    }
+    try {
+      const created = await createTicketType(id, {
+        name: ticketTypeName.trim(),
+        description: null,
+        price_cents: priceCents,
+        currency: "USD",
+        total_capacity: capacity,
+        sales_starts_at: null,
+        sales_ends_at: null,
+        is_active: true,
+      });
+      setTicketTypes((prev) => [...prev, created]);
+      setTicketTypeName("");
+      setTicketTypePrice("");
+      setTicketTypeCapacity("");
+      showToast("Ticket type created.", "success");
+    } catch (err) {
+      setTicketTypeError(err.message ?? "Could not create ticket type.");
     }
   }
 
@@ -210,6 +271,70 @@ export default function AdminEventFormPage() {
             </Button>
           </div>
         </form>
+        {isEditing ? (
+          <section className="mt-8 border-t border-slate-200 pt-6 dark:border-slate-800">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+              Ticket types
+            </h2>
+            {ticketTypes.length > 0 ? (
+              <ul className="mt-3 space-y-2">
+                {ticketTypes.map((type) => (
+                  <li
+                    key={type.id}
+                    className="flex justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800"
+                  >
+                    <span className="font-medium">{type.name}</span>
+                    <span>
+                      {formatCurrency(type.price_cents)} · {type.available_quantity}/
+                      {type.total_capacity} available
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500">No ticket types configured.</p>
+            )}
+            <form
+              onSubmit={handleCreateTicketType}
+              className="mt-4 grid gap-3 sm:grid-cols-3"
+            >
+              <Input
+                label="Ticket type name"
+                value={ticketTypeName}
+                onChange={(e) => setTicketTypeName(e.target.value)}
+              />
+              <Input
+                label="Price ($)"
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={ticketTypePrice}
+                onChange={(e) => setTicketTypePrice(e.target.value)}
+              />
+              <Input
+                label="Capacity"
+                type="number"
+                min="0"
+                step="1"
+                value={ticketTypeCapacity}
+                onChange={(e) => setTicketTypeCapacity(e.target.value)}
+              />
+              {ticketTypeError ? (
+                <p
+                  role="alert"
+                  className="text-sm font-medium text-rose-600 sm:col-span-3"
+                >
+                  {ticketTypeError}
+                </p>
+              ) : null}
+              <div className="sm:col-span-3">
+                <Button type="submit" size="sm">
+                  Add ticket type
+                </Button>
+              </div>
+            </form>
+          </section>
+        ) : null}
       </Card>
     </div>
   );

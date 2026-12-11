@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.bookings import BookingStatus
-from app.domain.records import DashboardStats, EventCategory, EventRecord
+from app.domain.records import DashboardStats, EventCategory, EventRecord, EventStatus
 from app.models.booking import BookingModel
 from app.models.event import EventModel
 from app.repositories.errors import DuplicateEventCodeError
@@ -28,6 +28,7 @@ def event_to_record(model: EventModel) -> EventRecord:
         price_cents=model.price_cents,
         total_seats=model.total_seats,
         seats_available=model.seats_available,
+        status=EventStatus(model.status),
         created_at=model.created_at,
         updated_at=model.updated_at,
     )
@@ -49,6 +50,7 @@ class EventRepository:
         starts_at: datetime,
         price_cents: int,
         total_seats: int,
+        status: EventStatus = EventStatus.PUBLISHED,
     ) -> EventRecord:
         model = EventModel(
             event_code=event_code.strip(),
@@ -59,6 +61,7 @@ class EventRepository:
             price_cents=price_cents,
             total_seats=total_seats,
             seats_available=total_seats,
+            status=status,
         )
         self._session.add(model)
         try:
@@ -150,6 +153,7 @@ class EventRepository:
         price_cents: int,
         total_seats: int,
         seats_available: int,
+        status: EventStatus | None = None,
     ) -> EventRecord | None:
         model = self._session.get(EventModel, event_id)
         if model is None:
@@ -162,6 +166,8 @@ class EventRepository:
         model.price_cents = price_cents
         model.total_seats = total_seats
         model.seats_available = seats_available
+        if status is not None:
+            model.status = status
         model.updated_at = datetime.now(UTC)
         try:
             self._session.flush()
@@ -211,6 +217,7 @@ class EventRepository:
                 EventModel.id == event_id,
                 EventModel.starts_at > now,
                 EventModel.seats_available >= tickets,
+                EventModel.status.in_(["published", "booking_open"]),
             )
             .values(
                 seats_available=EventModel.seats_available - tickets,

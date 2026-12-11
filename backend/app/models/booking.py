@@ -60,6 +60,8 @@ class BookingModel(Base):
         default=utc_now,
     )
     cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    booking_reference: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     user: Mapped[UserModel] = relationship(back_populates="bookings")

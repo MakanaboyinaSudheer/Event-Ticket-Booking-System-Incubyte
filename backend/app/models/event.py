@@ -11,6 +11,7 @@ from sqlalchemy.dialects.mysql import BIGINT, INTEGER
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.domain.records import EventCategory as EventCategory
+from app.domain.records import EventStatus as EventStatus
 from app.models.base import Base, UTCDateTime, enum_values, utc_now
 
 if TYPE_CHECKING:
@@ -46,6 +47,15 @@ class EventModel(Base):
     price_cents: Mapped[int] = mapped_column(INTEGER(unsigned=True), nullable=False)
     total_seats: Mapped[int] = mapped_column(INTEGER(unsigned=True), nullable=False)
     seats_available: Mapped[int] = mapped_column(INTEGER(unsigned=True), nullable=False)
+    status: Mapped[EventStatus] = mapped_column(
+        SAEnum(
+            EventStatus,
+            values_callable=enum_values,
+            name="event_status",
+        ),
+        nullable=False,
+        default=EventStatus.PUBLISHED,
+    )
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         nullable=False,

@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from redis import Redis
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.bookings import (
     BookingRecord,
+    BookingStatus,
     cancel_booking,
     price_booking,
     require_ticket_quantity,
@@ -22,9 +24,18 @@ from app.domain.errors import (
     SeatsInsufficientError,
     ValidationError,
 )
-from app.domain.events import ensure_event_is_bookable
+from app.domain.events import ensure_event_is_bookable, ensure_event_state_can_book
 from app.domain.records import EventRecord
 from app.domain.seats import SeatInventory
+from app.models.booking import BookingModel
+from app.models.ticketing import (
+    IssuedTicketModel,
+    IssuedTicketStatus,
+    PaymentModel,
+    PaymentStatus,
+    RefundModel,
+    RefundStatus,
+)
 from app.repositories.booking_repository import BookingRepository
 from app.repositories.event_repository import EventRepository
 from app.services.idempotency import IdempotencyCoordinator
@@ -98,6 +109,7 @@ class BookingService:
             raise NotFoundError(f"Event {event_id} was not found.")
 
         now = self._clock.now()
+        ensure_event_state_can_book(event.status)
         ensure_event_is_bookable(event.starts_at, self._clock)
         validate_ticket_count(ticket_count, event.seats_available)
         pricing = price_booking(event.price_cents, ticket_count)
@@ -222,6 +234,29 @@ class BookingService:
         if not released:
             self._session.rollback()
             raise SeatInvariantError("Releasing these seats would exceed total capacity.")
+
+        succeeded_payment = self._session.scalars(
+            select(PaymentModel).where(
+                PaymentModel.booking_id == booking.id,
+                PaymentModel.status == PaymentStatus.SUCCEEDED,
+            )
+        ).first()
+        if succeeded_payment is not None:
+            refund = RefundModel(
+                payment_id=succeeded_payment.id,
+                amount_cents=succeeded_payment.amount_cents,
+                status=RefundStatus.PENDING,
+            )
+            succeeded_payment.status = PaymentStatus.REFUND_PENDING
+            booking_model = self._session.get(BookingModel, booking.id)
+            if booking_model is not None:
+                booking_model.status = BookingStatus.REFUND_PENDING
+            updated = replace(updated, status=BookingStatus.REFUND_PENDING)
+            for ticket in self._session.scalars(
+                select(IssuedTicketModel).where(IssuedTicketModel.booking_id == booking.id)
+            ).all():
+                ticket.status = IssuedTicketStatus.REFUNDED
+            self._session.add(refund)
 
         self._session.commit()
         return updated

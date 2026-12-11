@@ -37,6 +37,9 @@ class Settings:
     auth_rate_limit_fail_closed: bool = False
     enable_demo_seed: bool = False
     static_dir: str | None = None
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: str | None = None
+    razorpay_webhook_secret: str | None = None
 
 
 def find_default_env_file() -> Path | None:
@@ -161,6 +164,9 @@ def load_settings(
     seed_admin_password = merged.get("SEED_ADMIN_PASSWORD")
     test_database_url = merged.get("TEST_DATABASE_URL")
     static_dir = merged.get("STATIC_DIR")
+    razorpay_key_id = merged.get("RAZORPAY_KEY_ID")
+    razorpay_key_secret = merged.get("RAZORPAY_KEY_SECRET")
+    razorpay_webhook_secret = merged.get("RAZORPAY_WEBHOOK_SECRET")
 
     return Settings(
         app_env=app_env,
@@ -178,4 +184,7 @@ def load_settings(
         auth_rate_limit_fail_closed=auth_fail_closed,
         enable_demo_seed=enable_demo_seed,
         static_dir=static_dir.strip() if static_dir else None,
+        razorpay_key_id=razorpay_key_id.strip() if razorpay_key_id else None,
+        razorpay_key_secret=razorpay_key_secret if razorpay_key_secret else None,
+        razorpay_webhook_secret=razorpay_webhook_secret if razorpay_webhook_secret else None,
     )

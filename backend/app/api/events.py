@@ -10,7 +10,13 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.api.dependencies import AdminUserDep, ClockDep, SessionDep
 from app.domain.records import EventCategory, EventRecord
 from app.repositories.event_repository import EventRepository
-from app.schemas.events import EventResponse, EventWriteRequest, PaginatedEventsResponse
+from app.schemas.events import (
+    EventResponse,
+    EventStatusRequest,
+    EventWriteRequest,
+    PaginatedEventsResponse,
+)
+from app.schemas.ticket_types import TicketTypeResponse, TicketTypeWriteRequest
 from app.services.event_service import EventService
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -39,6 +45,7 @@ def to_event_response(event: EventRecord) -> EventResponse:
         price_cents=event.price_cents,
         total_seats=event.total_seats,
         seats_available=event.seats_available,
+        status=event.status,
         created_at=event.created_at,
         updated_at=event.updated_at,
     )
@@ -124,6 +131,7 @@ def create_event(
         starts_at=payload.starts_at,
         price_cents=payload.price_cents,
         total_seats=payload.total_seats,
+        status=payload.status,
     )
     return to_event_response(event)
 
@@ -145,8 +153,91 @@ def update_event(
         starts_at=payload.starts_at,
         price_cents=payload.price_cents,
         total_seats=payload.total_seats,
+        status=payload.status,
     )
     return to_event_response(event)
+
+
+@router.put("/{event_id}/status", response_model=EventResponse, status_code=status.HTTP_200_OK)
+def update_event_status(
+    event_id: int,
+    payload: EventStatusRequest,
+    _admin: AdminUserDep,
+    service: EventServiceDep,
+) -> EventResponse:
+    """Apply a validated event lifecycle transition."""
+    return to_event_response(service.transition_status(event_id, payload.status))
+
+
+@router.get(
+    "/{event_id}/ticket-types",
+    response_model=list[TicketTypeResponse],
+    status_code=status.HTTP_200_OK,
+)
+def list_ticket_types(
+    event_id: int,
+    service: EventServiceDep,
+) -> list[TicketTypeResponse]:
+    """List ticket categories for an event."""
+    records = service.list_ticket_types(event_id)
+    return [
+        TicketTypeResponse(
+            id=item.id,
+            event_id=item.event_id,
+            name=item.name,
+            description=item.description,
+            price_cents=item.price_cents,
+            currency=item.currency,
+            total_capacity=item.total_capacity,
+            available_quantity=item.available_quantity,
+            sales_starts_at=item.sales_starts_at,
+            sales_ends_at=item.sales_ends_at,
+            is_active=item.is_active,
+            created_at=item.created_at,
+            updated_at=item.updated_at,
+        )
+        for item in records
+    ]
+
+
+@router.post(
+    "/{event_id}/ticket-types",
+    response_model=TicketTypeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_ticket_type(
+    event_id: int,
+    payload: TicketTypeWriteRequest,
+    _admin: AdminUserDep,
+    service: EventServiceDep,
+) -> TicketTypeResponse:
+    """Create an active or inactive ticket category for an event."""
+    item = service.create_ticket_type(
+        event_id=event_id,
+        name=payload.name,
+        description=payload.description,
+        price_cents=payload.price_cents,
+        currency=payload.currency,
+        total_capacity=payload.total_capacity,
+        sales_starts_at=payload.sales_starts_at,
+        sales_ends_at=payload.sales_ends_at,
+        is_active=payload.is_active,
+    )
+    return TicketTypeResponse(
+        id=item.id,
+        event_id=item.event_id,
+        name=item.name,
+        description=item.description,
+        price_cents=item.price_cents,
+        currency=item.currency,
+        total_capacity=item.total_capacity,
+        available_quantity=item.available_quantity,
+        sales_starts_at=item.sales_starts_at,
+        sales_ends_at=item.sales_ends_at,
+        is_active=item.is_active,
+        created_at=item.created_at,
+        updated_at=item.updated_at,
+    )
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)

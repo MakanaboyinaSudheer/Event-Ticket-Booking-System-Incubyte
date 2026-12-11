@@ -112,13 +112,22 @@ export default function MyBookingsPage() {
                 </div>
 
                 {canCancel ? (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => setConfirmTarget(booking)}
-                  >
-                    Cancel booking
-                  </Button>
+                  <div className="flex justify-end gap-2">
+                    {booking.status === "confirmed" ? (
+                      <Link to={`/tickets/${booking.id}`}>
+                        <Button variant="secondary" size="sm">
+                          View tickets
+                        </Button>
+                      </Link>
+                    ) : null}
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setConfirmTarget(booking)}
+                    >
+                      Cancel booking
+                    </Button>
+                  </div>
                 ) : null}
               </div>
             </Card>

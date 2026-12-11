@@ -48,7 +48,15 @@ def main() -> None:
 
     engine = create_db_engine(test_db_url)
     with engine.begin() as conn:
+        conn.execute(text("DELETE FROM ticket_check_ins"))
+        conn.execute(text("DELETE FROM issued_tickets"))
+        conn.execute(text("DELETE FROM notification_outbox"))
+        conn.execute(text("DELETE FROM refunds"))
+        conn.execute(text("DELETE FROM payments"))
+        conn.execute(text("DELETE FROM reservation_holds"))
+        conn.execute(text("DELETE FROM booking_items"))
         conn.execute(text("DELETE FROM bookings"))
+        conn.execute(text("DELETE FROM ticket_types"))
         conn.execute(text("DELETE FROM events"))
         conn.execute(text("DELETE FROM users"))
 

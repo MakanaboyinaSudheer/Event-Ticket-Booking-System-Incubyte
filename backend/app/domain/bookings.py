@@ -31,10 +31,15 @@ class BookingPrice:
 
 
 class BookingStatus(Enum):
-    """BR-09: a booking is either confirmed or cancelled."""
-
+    PENDING = "pending"
+    PAYMENT_PENDING = "payment_pending"
     CONFIRMED = "confirmed"
+    FAILED = "failed"
+    EXPIRED = "expired"
+    CANCEL_REQUESTED = "cancel_request"
     CANCELLED = "cancelled"
+    REFUND_PENDING = "refund_pending"
+    REFUNDED = "refunded"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +55,8 @@ class BookingRecord:
     status: BookingStatus
     booked_at: datetime
     cancelled_at: datetime | None
+    booking_reference: str | None = None
+    expires_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +141,8 @@ def cancel_booking(
 
     if booking.status is BookingStatus.CANCELLED:
         raise AlreadyCancelledError("This booking has already been cancelled.")
+    if booking.status is not BookingStatus.CONFIRMED:
+        raise AlreadyCancelledError("Only confirmed bookings can be cancelled.")
 
     ensure_event_not_started(event_starts_at, clock)
 

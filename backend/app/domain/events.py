@@ -7,6 +7,41 @@ from datetime import datetime
 
 from app.domain.clock import Clock
 from app.domain.errors import EventHasBookingsError, EventStartedError
+from app.domain.records import EventStatus
+
+_ALLOWED_EVENT_TRANSITIONS = {
+    EventStatus.DRAFT: frozenset({EventStatus.PUBLISHED, EventStatus.CANCELLED}),
+    EventStatus.PUBLISHED: frozenset(
+        {EventStatus.BOOKING_OPEN, EventStatus.BOOKING_CLOSED, EventStatus.CANCELLED}
+    ),
+    EventStatus.BOOKING_OPEN: frozenset(
+        {EventStatus.BOOKING_CLOSED, EventStatus.CANCELLED, EventStatus.COMPLETED}
+    ),
+    EventStatus.BOOKING_CLOSED: frozenset(
+        {EventStatus.BOOKING_OPEN, EventStatus.CANCELLED, EventStatus.COMPLETED}
+    ),
+    EventStatus.CANCELLED: frozenset(),
+    EventStatus.COMPLETED: frozenset({EventStatus.ARCHIVED}),
+    EventStatus.ARCHIVED: frozenset(),
+}
+
+
+def transition_event_status(
+    current: EventStatus,
+    target: EventStatus,
+) -> EventStatus:
+    """Return the target status or reject an unsafe lifecycle transition."""
+    if target not in _ALLOWED_EVENT_TRANSITIONS[current]:
+        raise ValueError(
+            f"Event cannot transition from {current.value} to {target.value}.",
+        )
+    return target
+
+
+def ensure_event_state_can_book(status: EventStatus) -> None:
+    """Only published or explicitly booking-open events accept reservations."""
+    if status not in {EventStatus.PUBLISHED, EventStatus.BOOKING_OPEN}:
+        raise ValueError(f"Event status {status.value} does not allow booking.")
 
 
 def _require_aware(value: datetime, name: str) -> None:

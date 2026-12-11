@@ -18,7 +18,7 @@ from app.domain.errors import (
     SeatsInsufficientError,
     ValidationError,
 )
-from app.domain.records import EventCategory, EventRecord
+from app.domain.records import EventCategory, EventRecord, EventStatus
 from app.services.booking_service import BookingService
 from app.services.event_service import EventService
 from tests.support.fixed_clock import FixedClock
@@ -35,6 +35,7 @@ def _sample_event(now: datetime, *, seats_available: int = 5) -> EventRecord:
         price_cents=2500,
         total_seats=10,
         seats_available=seats_available,
+        status=EventStatus.PUBLISHED,
         created_at=now,
         updated_at=now,
     )

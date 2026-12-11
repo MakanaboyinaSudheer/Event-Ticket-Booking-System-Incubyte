@@ -48,6 +48,8 @@ class BookingResponse(BaseModel):
     status: BookingStatus
     booked_at: datetime
     cancelled_at: datetime | None
+    booking_reference: str | None = None
+    expires_at: datetime | None = None
     event: BookingEventSummary | None = None
 
 

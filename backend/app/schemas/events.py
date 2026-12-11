@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.domain.records import EventCategory
+from app.domain.records import EventCategory, EventStatus
 
 
 def _ensure_utc(value: datetime) -> datetime:
@@ -32,6 +32,7 @@ class EventWriteRequest(BaseModel):
     starts_at: datetime
     price_cents: int = Field(gt=0)
     total_seats: int = Field(ge=0)
+    status: EventStatus = EventStatus.PUBLISHED
 
     @field_validator("event_code")
     @classmethod
@@ -66,6 +67,7 @@ class EventResponse(BaseModel):
     price_cents: int
     total_seats: int
     seats_available: int
+    status: EventStatus
     created_at: datetime
     updated_at: datetime
 
@@ -77,3 +79,9 @@ class PaginatedEventsResponse(BaseModel):
     page: int
     limit: int
     total: int
+
+
+class EventStatusRequest(BaseModel):
+    """Request for a controlled event lifecycle transition."""
+
+    status: EventStatus

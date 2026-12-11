@@ -26,6 +26,18 @@ class EventCategory(StrEnum):
     THEATRE = "theatre"
 
 
+class EventStatus(StrEnum):
+    """Controlled event lifecycle states."""
+
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    BOOKING_OPEN = "booking_open"
+    BOOKING_CLOSED = "booking_closed"
+    CANCELLED = "cancelled"
+    COMPLETED = "completed"
+    ARCHIVED = "archived"
+
+
 @dataclass(frozen=True, slots=True)
 class UserRecord:
     """User account as seen by the domain and service layers."""
@@ -51,6 +63,7 @@ class EventRecord:
     price_cents: int
     total_seats: int
     seats_available: int
+    status: EventStatus
     created_at: datetime
     updated_at: datetime
 
@@ -63,3 +76,22 @@ class DashboardStats:
     total_capacity: int
     total_booked: int
     total_available: int
+
+
+@dataclass(frozen=True, slots=True)
+class TicketTypeRecord:
+    """Ticket category and inventory as seen by domain services."""
+
+    id: int
+    event_id: int
+    name: str
+    description: str | None
+    price_cents: int
+    currency: str
+    total_capacity: int
+    available_quantity: int
+    sales_starts_at: datetime | None
+    sales_ends_at: datetime | None
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime

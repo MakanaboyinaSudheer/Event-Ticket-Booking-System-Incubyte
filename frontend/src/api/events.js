@@ -100,3 +100,14 @@ export function useAddSeatsMutation() {
       invalidateEventCaches(queryClient, variables.eventId),
   });
 }
+
+export async function listTicketTypes(eventId) {
+  return apiRequest(`/api/events/${eventId}/ticket-types`);
+}
+
+export async function createTicketType(eventId, payload) {
+  return apiRequest(`/api/events/${eventId}/ticket-types`, {
+    method: "POST",
+    body: payload,
+  });
+}

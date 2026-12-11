@@ -98,6 +98,24 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function handleExportAttendees(eventId, eventName) {
+    try {
+      const response = await fetch(`/api/admin/events/${eventId}/attendees.csv`, {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Could not export attendees.");
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${eventName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-attendees.csv`;
+      link.click();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast(err.message ?? "Could not export attendees.", "error");
+    }
+  }
+
   function renderEventsContent() {
     if (isLoading) {
       return <Skeleton className="h-64" />;
@@ -158,6 +176,13 @@ export default function AdminDashboardPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleExportAttendees(ev.id, ev.name)}
+                      >
+                        CSV
+                      </Button>
                       <Button
                         variant="secondary"
                         size="sm"

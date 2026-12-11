@@ -25,6 +25,8 @@ def _to_record(model: BookingModel) -> BookingRecord:
         status=BookingStatus(model.status),
         booked_at=model.booked_at,
         cancelled_at=model.cancelled_at,
+        booking_reference=model.booking_reference,
+        expires_at=model.expires_at,
     )
 
 

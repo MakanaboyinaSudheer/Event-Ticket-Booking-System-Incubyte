@@ -49,7 +49,12 @@ export default function Navbar() {
   const navItems = [
     { to: "/", label: "Events", end: true },
     ...(isAuthenticated ? [{ to: "/bookings", label: "My Bookings", end: false }] : []),
-    ...(isAdmin ? [{ to: "/admin", label: "Admin", end: false }] : []),
+    ...(isAdmin
+      ? [
+          { to: "/admin", label: "Admin", end: false },
+          { to: "/admin/scanner", label: "Scanner", end: false },
+        ]
+      : []),
   ];
 
   const linkClass = ({ isActive }) =>

@@ -6,6 +6,7 @@ SPA serving (document 2, section 2.1; document 5, section 5.4).
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import time
@@ -25,6 +26,7 @@ from app.api.auth import router as auth_router
 from app.api.bookings import router as bookings_router
 from app.api.errors import error_response, register_exception_handlers
 from app.api.events import router as events_router
+from app.api.ticketing import router as ticketing_router
 from app.config import Settings, load_settings
 from app.domain.clock import Clock, SystemClock
 from app.infrastructure.database import (
@@ -34,6 +36,7 @@ from app.infrastructure.database import (
 )
 from app.infrastructure.logging import configure_logging, resolve_request_id
 from app.infrastructure.redis import create_redis_client
+from app.services.ticketing_service import TicketingService
 
 request_logger = logging.getLogger("app.request")
 
@@ -181,9 +184,27 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        async def expire_reservations() -> None:
+            while True:
+                session = resolved_session_factory()
+                try:
+                    TicketingService(session=session, clock=resolved_clock).expire_holds()
+                except Exception as exc:
+                    session.rollback()
+                    request_logger.exception(
+                        "reservation expiry sweep failed: %s", type(exc).__name__
+                    )
+                finally:
+                    session.close()
+                await asyncio.sleep(60)
+
+        expiry_task = asyncio.create_task(expire_reservations())
         try:
             yield
         finally:
+            expiry_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await expiry_task
             if owned_redis is not None:
                 with contextlib.suppress(Exception):
                     owned_redis.close()
@@ -220,6 +241,7 @@ def create_app(
     application.include_router(auth_router)
     application.include_router(events_router)
     application.include_router(bookings_router)
+    application.include_router(ticketing_router)
 
     @application.get("/api/health", tags=["system"])
     def health() -> JSONResponse:

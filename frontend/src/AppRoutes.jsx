@@ -8,6 +8,8 @@ import EventsPage from "./pages/EventsPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import MyBookingsPage from "./pages/MyBookingsPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
+import MyTicketsPage from "./pages/MyTicketsPage.jsx";
+import ScannerPage from "./pages/ScannerPage.jsx";
 
 export default function AppRoutes() {
   return (
@@ -24,6 +26,14 @@ export default function AppRoutes() {
             element={
               <ProtectedRoute>
                 <MyBookingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/tickets/:bookingId"
+            element={
+              <ProtectedRoute>
+                <MyTicketsPage />
               </ProtectedRoute>
             }
           />
@@ -48,6 +58,14 @@ export default function AppRoutes() {
             element={
               <AdminRoute>
                 <AdminEventFormPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/scanner"
+            element={
+              <AdminRoute>
+                <ScannerPage />
               </AdminRoute>
             }
           />

@@ -125,7 +125,7 @@ See [`docs/05-deployment-maintenance-and-handover.md`](docs/05-deployment-mainte
 All checks were executed locally against real **MySQL 8** (`tickets_test`), **Redis**, and **Chrome** (Playwright) after final edits.
 
 ### Backend (`cd backend && python -m pytest --cov --cov-report=term-missing`)
-- **Total Passed:** **130 / 130** (unit, integration, and API tests including config/seed hardening, HttpOnly cookie + CSRF protection, Redis fail-closed rate limiting, `GET /api/admin/dashboard/stats`, constant-query `GET /api/bookings/me`, `IdempotencyCoordinator`, FastAPI `lifespan`, and 1,000-event latency benchmark)
+- **Total Passed:** **139 / 139** after the complete-ticketing implementation pass (unit, integration, and API tests including the new hold/payment/ticket workflow)
 - **Line + Branch Coverage:** **91.73%** (`1572` statements, `278` branches, target `85%`; `app/domain/*` and `app/api/admin.py` / `auth.py` / `bookings.py` at `100%`)
 - **Concurrency (`TC-N01`):** 20 consecutive 10-user barrier runs against 5 seats → **0 oversells**
 - **Query & Latency Measurements (`tickets_test`):**

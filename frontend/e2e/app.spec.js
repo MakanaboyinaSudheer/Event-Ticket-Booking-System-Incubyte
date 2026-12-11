@@ -65,7 +65,9 @@ test.describe("End-to-end user and admin journeys (TC-E2E01 to TC-E2E04, TC-F10)
 
     const dialog = page.getByRole("dialog", { name: /book tickets/i });
     await dialog.getByRole("button", { name: /increase tickets/i }).click();
-    await dialog.getByRole("button", { name: /confirm booking/i }).click();
+    await dialog.getByRole("button", { name: /reserve tickets/i }).click();
+    await expect(dialog.getByText(/reservation held/i)).toBeVisible();
+    await dialog.getByRole("button", { name: /confirm test payment/i }).click();
     await expect(dialog).toBeHidden();
     await expect(jazzCard.getByText("12 of 120 seats left")).toBeVisible();
 

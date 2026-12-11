@@ -76,6 +76,8 @@ def _to_booking_response(
         status=booking.status,
         booked_at=booking.booked_at,
         cancelled_at=booking.cancelled_at,
+        booking_reference=booking.booking_reference,
+        expires_at=booking.expires_at,
         event=summary,
     )
 
