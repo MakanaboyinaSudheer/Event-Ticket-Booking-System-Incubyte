@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, Index, String
@@ -11,19 +10,11 @@ from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.mysql import BIGINT, INTEGER
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.domain.records import EventCategory
 from app.models.base import Base, UTCDateTime
 
 if TYPE_CHECKING:
     from app.models.booking import BookingModel
-
-
-class EventCategory(StrEnum):
-    """Supported event categories."""
-
-    CONCERT = "concert"
-    CONFERENCE = "conference"
-    SPORTS = "sports"
-    THEATRE = "theatre"
 
 
 class EventModel(Base):
