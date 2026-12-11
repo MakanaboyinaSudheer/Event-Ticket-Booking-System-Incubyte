@@ -124,7 +124,7 @@ All checks were executed locally against real **MySQL 8** (`tickets_test`), **Re
 
 ### Frontend (`cd frontend && npm run test:coverage`)
 - **Total Passed:** **18 / 18** across 5 test files (Modal focus trap, AuthContext session/expiry, MSW user & admin flows, `axe-core` accessibility audits across all pages with **0 critical/serious violations**)
-- **Line Coverage:** **84.02%** (target `75%`)
+- **Line Coverage:** **83.8%** (target `75%`)
 - **Lint, Format & Build:** `eslint .`, `prettier --check .`, and `vite build` passed
 - **End-to-End (`npx playwright test`):** **2 / 2** full-stack journeys passed (`TC-E2E01`–`TC-E2E04`, `TC-F10` with `0` horizontal overflow at `360px` width)
 - **GitHub Actions CI:** Passing green on `main` (Backend lint/format/mypy/pytest + Frontend lint/format/test/build)

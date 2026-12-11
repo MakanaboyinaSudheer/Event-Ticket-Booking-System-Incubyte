@@ -318,7 +318,7 @@ This section is filled in when the suite runs. Every value below is a placeholde
 | Measure | Result |
 |---|---|
 | Date of run | 2026-12-11 |
-| Commit | `12dee95` (P0–P8 complete) |
+| Commit | `ef760e2` (CI & P0–P8 complete) |
 | Unit tests | 87 passed (domain, config, security, services) |
 | Integration tests | 11 passed (migrations, schema constraints, repositories, seed, 20-run concurrency) |
 | API tests | 22 passed (health, auth, events, bookings, hardening, 1,000-event benchmark) |
@@ -326,7 +326,7 @@ This section is filled in when the suite runs. Every value below is a placeholde
 | End-to-end tests | 2 passed locally (`TC-E2E01`–`TC-E2E04`, `TC-F10` against FastAPI + MySQL + Redis) |
 | Backend line coverage | 91.98% branch+line (`1413` stmts; target 85%) |
 | Domain and services coverage | Domain 100%, Services 92–94% branch+line |
-| Frontend line coverage | 84.02% (target 75%) |
+| Frontend line coverage | 83.8% (target 75%) |
 | Concurrency test (20 runs) | Passed (0 oversold across 20 barrier runs) |
 | Accessibility violations (critical and serious) | 0 (`axe-core` automated audit across all pages) |
 | Open S1 or S2 defects | 0 |
