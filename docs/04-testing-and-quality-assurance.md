@@ -318,18 +318,17 @@ This section is filled in when the suite runs. Every value below is a placeholde
 | Measure | Result |
 |---|---|
 | Date of run | 2026-12-11 |
-| Commit | `ef760e2` (CI & P0–P8 complete) |
-| Unit tests | 87 passed (domain, config, security, services) |
-| Integration tests | 11 passed (migrations, schema constraints, repositories, seed, 20-run concurrency) |
-| API tests | 22 passed (health, auth, events, bookings, hardening, 1,000-event benchmark) |
-| Frontend tests | 18 passed (UI components, auth context, MSW flows, `axe-core` audits) |
-| End-to-end tests | 2 passed locally (`TC-E2E01`–`TC-E2E04`, `TC-F10` against FastAPI + MySQL + Redis) |
-| Backend line coverage | 91.98% branch+line (`1413` stmts; target 85%) |
-| Domain and services coverage | Domain 100%, Services 92–94% branch+line |
-| Frontend line coverage | 83.8% (target 75%) |
-| Concurrency test (20 runs) | Passed (0 oversold across 20 barrier runs) |
-| Accessibility violations (critical and serious) | 0 (`axe-core` automated audit across all pages) |
-| Open S1 or S2 defects | 0 |
+| Baseline commit -> Latest hardening | `f50b53d` -> `11ab219` (R3–R7 complete) |
+| Backend tests (`pytest --cov`) | **130 passed** (unit, integration, and API tests including `GET /api/admin/dashboard/stats`, joined `GET /api/bookings/me`, `IdempotencyCoordinator`, HttpOnly cookie + CSRF, fail-closed auth rate limiter, production seed rules, FastAPI lifespan) |
+| Frontend tests (`npm run test:coverage`) | **23 passed** across 6 test files (date/timezone utils, Modal focus trap, AuthContext cookie/CSRF flows, MSW flows, `axe-core` accessibility audits) |
+| End-to-end tests (`npx playwright test`) | **2 passed** locally (`TC-E2E01`–`TC-E2E04`, `TC-F10` across `360px`–`1440px`, reload cookie persistence, logout) |
+| Backend line + branch coverage | **91.73%** (`1572` stmts, `278` branches; target `85%`) |
+| Domain and services coverage | Domain **100%**, Services **91–95%** |
+| Frontend line coverage | **86.49%** (target `75%`) |
+| Performance & SQL query counts | `GET /api/bookings/me`: **3 queries** (was 13); `GET /api/admin/dashboard/stats`: **3 queries**; `GET /api/events` (1,000 events): **14.69 ms p95** (10.58 ms min, 11.89 ms p50) |
+| Concurrency test (20 runs) | Passed (**0** oversold across 20 barrier runs) |
+| Accessibility violations (critical and serious) | **0** (`axe-core` automated audit across all pages) |
+| Open S1 or S2 defects | **0** |
 
 ### How to produce the report
 

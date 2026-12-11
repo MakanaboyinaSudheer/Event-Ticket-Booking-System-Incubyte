@@ -9,12 +9,12 @@ A full-stack Event Ticket Booking System built following strict **Test-Driven De
 
 ## Features
 
-- **Authentication & Role-Based Access:** Registration and login with bcrypt password hashing and HS256 JWT tokens; standard `user` and seeded `admin` roles.
-- **Event Discovery & Search:** Paginated upcoming events catalogue with search/filters by name, venue, category (`concert`, `conference`, `sports`, `theatre`), date range, and price range.
-- **Concurrency-Safe Ticket Booking:** Bounded ticket picker, live total calculation, optional `Idempotency-Key` replay protection via Redis/MySQL, and atomic conditional SQL seat updates preventing overselling.
-- **My Bookings & Cancellation:** Personal booking history with price-at-booking snapshots and pre-start cancellation that restores seats atomically.
-- **Admin Studio:** Create, update, and delete events (blocked if confirmed bookings exist), enforce unique event codes and booked-seat capacity floors, and add seats.
-- **Hardening & Accessibility:** `X-Request-Id` structured logging, security headers, Redis-backed auth rate limiting, dark mode, keyboard-accessible focus-trapped modals, and responsive layout (`360px` to desktop).
+- **Authentication & Role-Based Access:** Registration and login with bcrypt password hashing and HS256 JWT tokens stored in `HttpOnly`, `SameSite=Lax` cookies (`Secure` in production) with double-submit `X-CSRF-Token` protection, `POST /api/auth/logout`, and `Authorization: Bearer` compatibility for API clients.
+- **Event Discovery & Search:** Paginated upcoming events catalogue with search/filters by name, venue, category (`concert`, `conference`, `sports`, `theatre`), timezone-safe local-to-UTC inclusive date ranges, and validated price bounds.
+- **Concurrency-Safe Ticket Booking:** Bounded ticket picker, live total calculation, optional `Idempotency-Key` replay protection coordinated across Redis and MySQL unique constraints, and atomic conditional SQL seat updates preventing overselling.
+- **My Bookings & Cancellation:** Constant-query joined booking history (`GET /api/bookings/me`) with price-at-booking snapshots and pre-start cancellation that restores seats atomically.
+- **Admin Studio:** Database-wide KPI summary (`GET /api/admin/dashboard/stats`), paginated event management, create/update/delete events (blocked if confirmed bookings exist), unique event codes, capacity floors, and add-seats support.
+- **Hardening & Accessibility:** `X-Request-Id` structured logging, security headers, fail-closed production Redis auth rate limiting (`503 RATE_LIMITER_UNAVAILABLE`), production-safe seeding (`ENABLE_DEMO_SEED`), FastAPI `lifespan` resource cleanup, dark mode, focus-trapped modals, and responsive layout (`360px` to `1440px`).
 
 ---
 
@@ -23,16 +23,28 @@ A full-stack Event Ticket Booking System built following strict **Test-Driven De
 - **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic, PyJWT, bcrypt, PyMySQL, Redis
 - **Frontend:** React 19, Vite, Tailwind CSS v4, React Router, TanStack Query, React Hook Form, Lucide Icons
 - **Testing & QA:** pytest, pytest-cov, httpx, Ruff, mypy (`--strict`), Vitest, Testing Library, MSW, `axe-core`, Playwright, ESLint, Prettier
-- **Infrastructure & Deployment:** Docker, Docker Compose, GitHub Actions CI, Render (`render.yaml`)
+- **Infrastructure & Deployment:** Docker (`HEALTHCHECK` + non-root `appuser`), Docker Compose, GitHub Actions CI (Backend + Frontend + Docker image build), Render (`render.yaml`)
 
 ---
 
 ## Architecture Overview
 
-- **Backend (`backend/`):** Python 3.12 + FastAPI modular monolith separated into `domain/` (pure business rules with zero framework imports), `services/` (use cases), `repositories/` (SQLAlchemy 2.0 + atomic `UPDATE` / `SELECT ... FOR UPDATE`), `models/` (MySQL 8 InnoDB + UTC `DATETIME(6)` + `CHECK` constraints), `security/` (bcrypt + clock-aware HS256 JWT + Redis rate limiter), and `api/` (REST routers + unified error envelope).
-- **Frontend (`frontend/`):** React 19 + Vite + Tailwind CSS v4 + React Router + TanStack Query + React Hook Form. Auth sessions live in memory + `sessionStorage` (never `localStorage`).
+```mermaid
+flowchart LR
+    SPA["React 19 SPA<br/>(HttpOnly Cookie + X-CSRF-Token)"] -->|Same-Origin HTTPS| API["FastAPI App (lifespan)<br/>Security Headers + X-Request-Id"]
+    API --> Routers["API Layer<br/>auth / events / bookings / admin"]
+    Routers --> Services["Service Layer<br/>EventService / BookingService / IdempotencyCoordinator"]
+    Services --> Domain["Domain Layer<br/>Pure Rules (Zero Framework Imports)"]
+    Services --> Repos["Repository Layer<br/>Atomic UPDATE / Joined Queries"]
+    Repos --> MySQL[("MySQL 8 (InnoDB)<br/>UTC DATETIME(6) + CHECK Constraints")]
+    API --> Redis[("Redis<br/>Fail-Closed Auth Rate Limit + Idempotency Cache")]
+    Services --> Redis
+```
+
+- **Backend (`backend/`):** Python 3.12 + FastAPI modular monolith separated into `domain/` (pure business rules with zero framework imports), `services/` (use cases + `IdempotencyCoordinator`), `repositories/` (SQLAlchemy 2.0 atomic `UPDATE`, `SELECT ... FOR UPDATE`, joined reads, and SQL aggregates), `models/` (MySQL 8 InnoDB + UTC `DATETIME(6)` + `CHECK` constraints), `security/` (bcrypt + clock-aware HS256 JWT + Redis rate limiter), and `api/` (REST routers + unified error envelope).
+- **Frontend (`frontend/`):** React 19 + Vite + Tailwind CSS v4 + React Router + TanStack Query + React Hook Form. Auth state relies on backend-issued `HttpOnly` cookies (restored via `GET /api/auth/me`) plus `X-CSRF-Token`, with reusable `ConfirmModal`, `Pagination`, and timezone-safe `dateRangeToUtcBounds`.
 - **Single-Origin Production Packaging:** FastAPI serves `/api/*` and `/api/docs`, plus the built React bundle from `/` with client-side route fallback.
-- **Lifecycle Documentation:** Full planning, architecture, coding standards, QA traceability, and deployment runbooks live in [`docs/`](docs/README.md).
+- **Lifecycle Documentation:** Full planning, architecture (including ER diagram), coding standards, QA traceability, and deployment runbooks live in [`docs/`](docs/README.md).
 
 ---
 
@@ -69,8 +81,8 @@ uvicorn app.main:app --reload
 - Health Check: `http://127.0.0.1:8000/api/health`
 
 **Seeded Accounts (`python -m app.seed`):**
-- **Admin:** Configured via `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` in `.env`
-- **Demo Customer:** `demo@example.com` / `DemoUser123!`
+- **Admin:** Configured via `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `.env` (in `APP_ENV=production`, password must be at least 12 non-placeholder characters and existing admin passwords are preserved on re-seed)
+- **Demo Customer & Sample Events:** Seeded automatically in `development`/`test`; skipped in `production` unless `ENABLE_DEMO_SEED=true` is explicitly set
 
 ### 4. Frontend Dev Server (in a second terminal)
 ```bash
@@ -113,21 +125,21 @@ See [`docs/05-deployment-maintenance-and-handover.md`](docs/05-deployment-mainte
 All checks were executed locally against real **MySQL 8** (`tickets_test`), **Redis**, and **Chrome** (Playwright) after final edits.
 
 ### Backend (`cd backend && python -m pytest --cov --cov-report=term-missing`)
-- **Total Passed:** **120 / 120**
-  - Unit tests: **87 passed** (domain rules, injected clock, fail-fast config, bcrypt/JWT security, service edge cases)
-  - Integration tests: **11 passed** (Alembic `upgrade`/`downgrade`, DB `CHECK`/unique constraints, repositories, idempotent seed, 20-round barrier concurrency)
-  - API tests: **22 passed** (health, auth, events CRUD/search, bookings/cancel/idempotency, rate limit, security headers, request IDs, 1,000-event performance benchmark)
-- **Line + Branch Coverage:** **91.98%** (`1413` statements, target `85%`; `app/domain` at `100%`)
+- **Total Passed:** **130 / 130** (unit, integration, and API tests including config/seed hardening, HttpOnly cookie + CSRF protection, Redis fail-closed rate limiting, `GET /api/admin/dashboard/stats`, constant-query `GET /api/bookings/me`, `IdempotencyCoordinator`, FastAPI `lifespan`, and 1,000-event latency benchmark)
+- **Line + Branch Coverage:** **91.73%** (`1572` statements, `278` branches, target `85%`; `app/domain/*` and `app/api/admin.py` / `auth.py` / `bookings.py` at `100%`)
 - **Concurrency (`TC-N01`):** 20 consecutive 10-user barrier runs against 5 seats → **0 oversells**
-- **Performance (`TC-N05`):** `GET /api/events` p95 latency < **300 ms** across 1,000 seeded events
-- **Lint & Format:** `ruff check .` and `ruff format --check .` passed (`73` files)
+- **Query & Latency Measurements (`tickets_test`):**
+  - `GET /api/bookings/me` (10 distinct events): **3 SQL queries** (down from **13** prior to N+1 join elimination)
+  - `GET /api/admin/dashboard/stats`: **3 SQL queries** across the full database
+  - `GET /api/events` (1,000 events): **10.58 ms** min, **11.89 ms** median, **14.69 ms** p95 (target `< 300 ms`)
+- **Lint & Format:** `ruff check .` and `ruff format --check .` passed (`78` files)
 
 ### Frontend (`cd frontend && npm run test:coverage`)
-- **Total Passed:** **18 / 18** across 5 test files (Modal focus trap, AuthContext session/expiry, MSW user & admin flows, `axe-core` accessibility audits across all pages with **0 critical/serious violations**)
-- **Line Coverage:** **83.8%** (target `75%`)
-- **Lint, Format & Build:** `eslint .`, `prettier --check .`, and `vite build` passed
-- **End-to-End (`npx playwright test`):** **2 / 2** full-stack journeys passed (`TC-E2E01`–`TC-E2E04`, `TC-F10` with `0` horizontal overflow at `360px` width)
-- **GitHub Actions CI:** Passing green on `main` (Backend lint/format/mypy/pytest + Frontend lint/format/test/build)
+- **Total Passed:** **23 / 23** across 6 test files (date/timezone utilities, Modal focus trap, AuthContext cookie/CSRF flows, MSW user & admin flows, and `axe-core` accessibility audits with **0 critical/serious violations**)
+- **Line Coverage:** **86.49%** (target `75%`)
+- **Lint, Format & Build:** `eslint .`, `prettier --check .`, and `vite build` (`dist/assets/index-*.js` at `387.37 kB`) passed
+- **End-to-End (`npx playwright test`):** **2 / 2** full-stack journeys passed (`TC-E2E01`–`TC-E2E04`, `TC-F10` with **0** horizontal overflow at `1440px`, `1024px`, `768px`, `375px`, and `360px`, plus full-page reload cookie persistence and logout)
+- **GitHub Actions CI:** Configured for `backend` (lint/format/mypy/pytest), `frontend` (lint/format/test/build), and `docker` production image build verification
 
 ---
 

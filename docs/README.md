@@ -51,3 +51,4 @@ Update the affected document in the same commit as the code change it describes.
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-10 | Initial planning baseline for all five areas |
+| 1.1 | 2026-12-11 | Security hardening (HttpOnly cookies + CSRF, fail-closed auth rate limit, safe prod seeding), N+1 join & admin stats aggregation, Docker healthcheck & CI build verification |

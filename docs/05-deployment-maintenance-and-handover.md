@@ -69,9 +69,11 @@ Settings marked `sync: false` are entered in the Render dashboard. They never ap
 The image is built in two stages:
 
 1. Build stage: installs Node dependencies, builds the React app into static files.
-2. Runtime stage: installs Python dependencies, copies the backend and the built frontend, runs as a non-root user, and starts Uvicorn on `$PORT`.
+2. Runtime stage: installs Python dependencies (`pydantic-settings` and `slowapi` removed as verified unused), copies the backend and built frontend, runs as non-root `appuser`, defines a Python stdlib `HEALTHCHECK` against `/api/health`, runs `alembic upgrade head`, and `exec`s Uvicorn on `$PORT` so container `SIGTERM` signals propagate cleanly.
 
 The frontend build output is served by FastAPI under `/`, and API routes stay under `/api`. Unknown non-API paths return `index.html` so client-side routes work on refresh.
+
+CI (`.github/workflows/ci.yml`) runs three jobs on every push to `main` and pull request: `backend` (Ruff, `mypy --strict`, `pytest --cov`), `frontend` (ESLint, Prettier, Vitest coverage, Vite build), and `docker` (Buildx image build with `push: false` and non-root/static-bundle smoke verification).
 
 ### Startup sequence
 

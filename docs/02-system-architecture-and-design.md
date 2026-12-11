@@ -132,13 +132,53 @@ Indexes: `INDEX (user_id, booked_at)`, `INDEX (event_id, status)`.
 
 ### Relationships
 
+```mermaid
+erDiagram
+    users ||--o{ bookings : places
+    events ||--o{ bookings : receives
+
+    users {
+        bigint id PK
+        varchar name
+        varchar email UK
+        varchar password_hash
+        enum role
+        datetime created_at
+    }
+    events {
+        bigint id PK
+        varchar event_code UK
+        varchar name
+        varchar venue
+        enum category
+        datetime starts_at
+        int price_cents
+        int total_seats
+        int seats_available
+        datetime created_at
+        datetime updated_at
+    }
+    bookings {
+        bigint id PK
+        bigint user_id FK
+        bigint event_id FK
+        int tickets
+        int unit_price_cents
+        int total_cents
+        enum status
+        datetime booked_at
+        datetime cancelled_at
+        varchar idempotency_key
+    }
+```
+
 - A user has many bookings. A booking belongs to one user.
 - An event has many bookings. A booking belongs to one event.
 - Deleting an event with bookings is blocked at the service layer (BR-11). The foreign key uses `ON DELETE RESTRICT` as a database-level backstop.
 
 ## 2.5 API design
 
-Base path: `/api`. Content type: `application/json`. Authentication: `Authorization: Bearer <token>`.
+Base path: `/api`. Content type: `application/json`. Authentication: `HttpOnly` `access_token` cookie (paired with `X-CSRF-Token` for unsafe methods) or `Authorization: Bearer <token>`.
 
 ### Conventions
 
@@ -176,6 +216,7 @@ Base path: `/api`. Content type: `application/json`. Authentication: `Authorizat
 | 409 | `SEATS_BELOW_BOOKED` | Total seats reduced below booked tickets |
 | 409 | `IDEMPOTENCY_CONFLICT` | Same key reused with different content |
 | 429 | `RATE_LIMITED` | Too many requests |
+| 503 | `RATE_LIMITER_UNAVAILABLE` | Auth rate limiter backend unavailable under fail-closed policy |
 | 500 | `INTERNAL_ERROR` | Unexpected failure (details logged, not returned) |
 
 ### Endpoints
@@ -183,7 +224,10 @@ Base path: `/api`. Content type: `application/json`. Authentication: `Authorizat
 | Method | Path | Auth | Role | Purpose | Success |
 |---|---|---|---|---|---|
 | POST | `/api/auth/register` | No | Guest | Create a user | 201 |
-| POST | `/api/auth/login` | No | Guest | Obtain a token | 200 |
+| POST | `/api/auth/login` | No | Guest | Issue JWT cookie (`HttpOnly`) + CSRF cookie + Bearer token payload | 200 |
+| GET | `/api/auth/me` | Yes | User | Return currently authenticated user profile | 200 |
+| POST | `/api/auth/logout` | Optional | Any | Clear `access_token` and `csrf_token` cookies | 200 |
+| GET | `/api/admin/dashboard/stats` | Yes | Admin | Return database-wide `total_events`, `total_capacity`, `total_booked`, `total_available` | 200 |
 | GET | `/api/events` | No | Any | List upcoming events (paginated) | 200 |
 | GET | `/api/events/search` | No | Any | Search with filters (name, venue, category, from, to, min_price, max_price) | 200 |
 | GET | `/api/events/{id}` | No | Any | Get one event | 200 |
@@ -192,7 +236,7 @@ Base path: `/api`. Content type: `application/json`. Authentication: `Authorizat
 | DELETE | `/api/events/{id}` | Yes | Admin | Delete an event | 204 |
 | POST | `/api/events/{id}/add-seats` | Yes | Admin | Add seats, body `{ "seats": n }` | 200 |
 | POST | `/api/events/{id}/book` | Yes | User | Book tickets, body `{ "tickets": n }`, optional `Idempotency-Key` header | 201 |
-| GET | `/api/bookings/me` | Yes | User | List own bookings | 200 |
+| GET | `/api/bookings/me` | Yes | User | List own bookings (single joined SQL query per page) | 200 |
 | POST | `/api/bookings/{id}/cancel` | Yes | Owner | Cancel own booking | 200 |
 | GET | `/api/health` | No | Any | Liveness and database check | 200 |
 
@@ -276,9 +320,10 @@ Response (201):
 
 | Threat | Control |
 |---|---|
-| Stolen or forged tokens | HS256 signature with a secret from configuration. Access tokens expire after 60 minutes. |
-| Password leak | bcrypt hashes only. No password in logs or responses. |
-| Brute-force login | Rate limit on `/api/auth/*` through Redis, returning `RATE_LIMITED`. |
+| Stolen or forged tokens | HS256 signature with validated secret (`>= 32` non-placeholder bytes in production). Access tokens stored in `HttpOnly`, `SameSite=Lax` cookies (`Secure` in production) with 60-minute expiry. |
+| Cross-site request forgery (CSRF) | Double-submit `csrf_token` cookie validated against `X-CSRF-Token` header on cookie-authenticated unsafe requests (`POST`, `PUT`, `PATCH`, `DELETE`). |
+| Password leak | bcrypt hashes only. No password in logs or responses. Seed fails fast in production if `SEED_ADMIN_PASSWORD` is weak and never overwrites an existing admin's password. |
+| Brute-force login | Redis-backed rate limit on `/api/auth/*` returning `RATE_LIMITED` (`429`), configured fail-closed in production (`503 RATE_LIMITER_UNAVAILABLE`) with structured warning/error logs on Redis outage. |
 | Privilege escalation | Role stored server-side. Admin checks on every admin route. Role is never accepted from the client on registration. |
 | IDOR on bookings | Ownership checked on every booking read and cancel. |
 | Overselling | Atomic conditional update (ADR-004). |
@@ -303,6 +348,8 @@ All configuration is read at startup and validated. A missing required variable 
 | `LOG_LEVEL` | No | `INFO` | Logging verbosity |
 | `SEED_ADMIN_EMAIL` | No | `admin@example.com` | Seeded admin account |
 | `SEED_ADMIN_PASSWORD` | No | (set in platform) | Seeded admin password |
+| `ENABLE_DEMO_SEED` | No | `false` (prod) | Explicitly allow seeding demo user & sample events in production |
+| `AUTH_RATE_LIMIT_FAIL_CLOSED` | No | `true` (prod) | Reject auth requests with `503` if Redis is unreachable |
 | `PORT` | No | `8000` | Port for the web service |
 
 ## 2.9 Folder structure
@@ -353,8 +400,8 @@ event-ticket-booking-system/
 ## 2.10 Frontend design
 
 - **Routes:** `/` (events), `/events/:id`, `/login`, `/register`, `/bookings` (protected), `/admin` (admin only), `/admin/events/new`, `/admin/events/:id`.
-- **State:** server data is handled by TanStack Query. The auth token lives in memory with a copy in `sessionStorage`, so a reload keeps the session. The token is never stored in `localStorage`.
-- **Components:** Button, Input, Card, Badge (for `Selling fast`, `Sold out`, `Started`), Modal, Toast, Skeleton, EmptyState.
+- **State:** server data is handled by TanStack Query. Browser authentication relies on backend-set `HttpOnly` session cookies restored on startup via `GET /api/auth/me` and protected on unsafe methods via `X-CSRF-Token` double-submit headers (never `localStorage`).
+- **Components:** Button, Input, Card, Badge (`Selling fast`, `Sold out`, `Started`), Modal, ConfirmModal, Pagination, Toast, Skeleton, EmptyState.
 - **Booking control:** the quantity picker is bounded between 1 and the seats available. The Book button is disabled when sold out or started (FR-13).
 - **Cancel control:** shown only on confirmed bookings for future events (FR-14). Optimistic update with rollback on error.
 - **Theme:** Tailwind with a `class` dark mode, defaulting to the system preference.
