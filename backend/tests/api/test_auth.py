@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
+
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from app.domain.records import UserRole
+from app.config import Settings
+from app.domain.records import EventCategory, UserRole
 from app.infrastructure.database import create_session_factory
+from app.main import create_app
+from app.repositories.event_repository import EventRepository
 from app.repositories.user_repository import UserRepository
 from app.security.passwords import hash_password
+from tests.support.fixed_clock import FixedClock
 
 
 def test_register_succeeds_with_user_role_and_hides_password(api_client: TestClient) -> None:
@@ -194,11 +201,6 @@ def test_cookie_auth_login_session_restore_csrf_and_logout(
     # Mutating request via cookie WITHOUT X-CSRF-Token is rejected with 403 FORBIDDEN
     # First seed an event to test booking endpoint CSRF guard
     session_factory = create_session_factory(api_engine)
-    from datetime import UTC, datetime, timedelta
-
-    from app.domain.records import EventCategory
-    from app.repositories.event_repository import EventRepository
-
     with session_factory() as session:
         ev = EventRepository(session).create(
             event_code="CSRF-1",
@@ -231,8 +233,74 @@ def test_cookie_auth_login_session_restore_csrf_and_logout(
     )
     assert csrf_ok.status_code == 201
 
+    # Logout without X-CSRF-Token is rejected with 403 FORBIDDEN when session cookie exists
+    logout_no_csrf = api_client.post("/api/auth/logout")
+    assert logout_no_csrf.status_code == 403
+
     # Logout with valid CSRF clears cookies so subsequent /me returns 401
     logout_resp = api_client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf_token})
     assert logout_resp.status_code == 200
     after_logout = api_client.get("/api/auth/me")
     assert after_logout.status_code == 401
+
+
+def test_production_cookie_attributes_on_login_and_logout(
+    api_settings: Settings,
+    api_engine: Engine,
+    test_clock: FixedClock,
+) -> None:
+    """Production login and logout cookies include Secure and expected HttpOnly/SameSite flags."""
+    mock_redis = MagicMock()
+    mock_redis.incr.return_value = 1
+    prod_settings = Settings(
+        app_env="production",
+        database_url=api_settings.database_url,
+        redis_url=api_settings.redis_url,
+        jwt_secret="production-grade-secret-key-at-least-32-bytes-long",
+        auth_rate_limit_fail_closed=False,
+    )
+    session_factory = create_session_factory(api_engine)
+    prod_app = create_app(
+        settings=prod_settings,
+        session_factory=session_factory,
+        clock=test_clock,
+        redis_client=mock_redis,
+    )
+    try:
+        with TestClient(prod_app) as prod_client:
+            prod_client.post(
+                "/api/auth/register",
+                json={"name": "Prod User", "email": "prod@test.local", "password": "Password123"},
+            )
+            login_resp = prod_client.post(
+                "/api/auth/login",
+                json={"email": "prod@test.local", "password": "Password123"},
+            )
+            assert login_resp.status_code == 200
+            set_cookies = login_resp.headers.get_list("set-cookie")
+            access_header = next(h for h in set_cookies if h.startswith("access_token="))
+            csrf_header = next(h for h in set_cookies if h.startswith("csrf_token="))
+            assert "httponly" in access_header.lower()
+            assert "secure" in access_header.lower()
+            assert "samesite=lax" in access_header.lower()
+            assert "httponly" not in csrf_header.lower()
+            assert "secure" in csrf_header.lower()
+            assert "samesite=lax" in csrf_header.lower()
+
+            csrf_token = login_resp.cookies["csrf_token"]
+            logout_resp = prod_client.post(
+                "/api/auth/logout",
+                headers={"X-CSRF-Token": csrf_token},
+            )
+            assert logout_resp.status_code == 200
+            logout_cookies = logout_resp.headers.get_list("set-cookie")
+            del_access = next(h for h in logout_cookies if h.startswith("access_token="))
+            del_csrf = next(h for h in logout_cookies if h.startswith("csrf_token="))
+            assert "httponly" in del_access.lower()
+            assert "secure" in del_access.lower()
+            assert "max-age=0" in del_access.lower()
+            assert "secure" in del_csrf.lower()
+            assert "max-age=0" in del_csrf.lower()
+    finally:
+        with api_engine.begin() as conn:
+            conn.execute(text("DELETE FROM users"))

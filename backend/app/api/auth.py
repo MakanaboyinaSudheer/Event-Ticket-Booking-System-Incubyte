@@ -122,10 +122,23 @@ def login(
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(verify_csrf_if_cookie_session)],
 )
-def logout(response: Response) -> dict[str, str]:
+def logout(response: Response, settings: SettingsDep) -> dict[str, str]:
     """Clear authentication and CSRF cookies."""
-    response.delete_cookie(key=ACCESS_TOKEN_COOKIE, path="/", samesite="lax")
-    response.delete_cookie(key=CSRF_COOKIE, path="/", samesite="lax")
+    is_prod = settings.app_env == "production"
+    response.delete_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        path="/",
+        httponly=True,
+        secure=is_prod,
+        samesite="lax",
+    )
+    response.delete_cookie(
+        key=CSRF_COOKIE,
+        path="/",
+        httponly=False,
+        secure=is_prod,
+        samesite="lax",
+    )
     return {"status": "ok"}
 
 

@@ -58,14 +58,21 @@ def verify_csrf_for_cookie(request: Request) -> None:
     """Enforce double-submit CSRF validation on cookie-authenticated mutations."""
     csrf_cookie = request.cookies.get(CSRF_COOKIE)
     csrf_header = request.headers.get(CSRF_HEADER)
-    if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+    if (
+        not csrf_cookie
+        or not csrf_cookie.strip()
+        or not csrf_header
+        or not csrf_header.strip()
+        or not hmac.compare_digest(csrf_cookie, csrf_header)
+    ):
         raise ForbiddenError("CSRF token missing or invalid.")
 
 
 def verify_csrf_if_cookie_session(request: Request) -> None:
     """Protect cookie-backed logout requests against CSRF without blocking Bearer callers."""
-    has_auth_header = bool(request.headers.get("Authorization"))
-    if not has_auth_header and (
+    auth_header = request.headers.get("Authorization") or ""
+    has_bearer_header = auth_header.lower().startswith("bearer ") and bool(auth_header[7:].strip())
+    if not has_bearer_header and (
         ACCESS_TOKEN_COOKIE in request.cookies or CSRF_COOKIE in request.cookies
     ):
         verify_csrf_for_cookie(request)
